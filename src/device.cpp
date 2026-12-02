@@ -1,0 +1,193 @@
+#include "device.h"
+
+#include <fcntl.h>
+#include <glob.h>
+#include <linux/videodev2.h>
+#include <sys/ioctl.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <climits>
+#include <cmath>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+#include "v4l_util.h"
+
+namespace capviewer {
+namespace {
+
+double interval_to_fps(const v4l2_fract& interval) {
+    if (interval.numerator == 0) {
+        return 0.0;
+    }
+    return static_cast<double>(interval.denominator) / interval.numerator;
+}
+
+void add_candidate(DeviceInfo& info, const std::string& fourcc, std::uint32_t w,
+                   std::uint32_t h, double fps) {
+    // Keep the table bounded on devices that advertise a huge matrix.
+    if (info.formats.size() >= 512) {
+        return;
+    }
+    info.formats.push_back(FormatCandidate{fourcc, w, h, fps});
+}
+
+std::optional<DeviceInfo> probe_one(const std::string& path) {
+    const int fd = open(path.c_str(), O_RDWR | O_NONBLOCK);
+    if (fd < 0) {
+        return std::nullopt;
+    }
+
+    v4l2_capability cap{};
+    if (v4l2_ioctl(fd, VIDIOC_QUERYCAP, &cap) < 0) {
+        close(fd);
+        return std::nullopt;
+    }
+
+    const std::uint32_t caps = cap.device_caps != 0 ? cap.device_caps : cap.capabilities;
+    if ((caps & V4L2_CAP_VIDEO_CAPTURE) == 0 || (caps & V4L2_CAP_STREAMING) == 0) {
+        close(fd);
+        return std::nullopt;
+    }
+
+    DeviceInfo info;
+    info.path = path;
+    info.card = reinterpret_cast<const char*>(cap.card);
+    info.driver = reinterpret_cast<const char*>(cap.driver);
+
+    for (std::uint32_t fi = 0;; ++fi) {
+        v4l2_fmtdesc fmt{};
+        fmt.type = V4L2_CAP_VIDEO_CAPTURE;
+        fmt.index = fi;
+        if (v4l2_ioctl(fd, VIDIOC_ENUM_FMT, &fmt) < 0) {
+            break;
+        }
+        const std::string fourcc = fourcc_to_string(fmt.pixelformat);
+
+        for (std::uint32_t si = 0;; ++si) {
+            v4l2_frmsizeenum fs{};
+            fs.pixel_format = fmt.pixelformat;
+            fs.index = si;
+            if (v4l2_ioctl(fd, VIDIOC_ENUM_FRAMESIZES, &fs) < 0) {
+                break;
+            }
+
+            const bool discrete_size = fs.type == V4L2_FRMSIZE_TYPE_DISCRETE;
+            const std::uint32_t w = discrete_size ? fs.discrete.width : fs.stepwise.max_width;
+            const std::uint32_t h = discrete_size ? fs.discrete.height : fs.stepwise.max_height;
+
+            bool got_fps = false;
+            for (std::uint32_t ji = 0;; ++ji) {
+                v4l2_frmivalenum iv{};
+                iv.pixel_format = fmt.pixelformat;
+                iv.width = w;
+                iv.height = h;
+                iv.index = ji;
+                if (v4l2_ioctl(fd, VIDIOC_ENUM_FRAMEINTERVALS, &iv) < 0) {
+                    break;
+                }
+
+                double fps = 0.0;
+                if (iv.type == V4L2_FRMIVAL_TYPE_DISCRETE) {
+                    fps = interval_to_fps(iv.discrete);
+                } else {
+                    fps = interval_to_fps(iv.stepwise.min);
+                }
+                add_candidate(info, fourcc, w, h, fps);
+                got_fps = true;
+            }
+            if (!got_fps) {
+                add_candidate(info, fourcc, w, h, 0.0);
+            }
+
+            // Non-discrete sizes only get one representative entry.
+            if (!discrete_size) {
+                break;
+            }
+        }
+    }
+
+    close(fd);
+    return info;
+}
+
+bool matches(const FormatCandidate& c, const FormatFilter& f) {
+    if (!f.fourcc.empty() && c.fourcc != f.fourcc) {
+        return false;
+    }
+    if (f.width > 0 && c.width != static_cast<std::uint32_t>(f.width)) {
+        return false;
+    }
+    if (f.height > 0 && c.height != static_cast<std::uint32_t>(f.height)) {
+        return false;
+    }
+    if (f.fps > 0.0 && std::fabs(c.fps - f.fps) > 0.5) {
+        return false;
+    }
+    return true;
+}
+
+}  // namespace
+
+ProbeResult probe_devices() {
+    ProbeResult result;
+
+    glob_t g{};
+    if (glob("/dev/video*", 0, nullptr, &g) != 0) {
+        return result;
+    }
+
+    for (std::size_t i = 0; i < g.gl_pathc; ++i) {
+        const std::string path = g.gl_pathv[i];
+        auto info = probe_one(path);
+        if (info) {
+            result.devices.push_back(std::move(*info));
+        } else {
+            result.warnings.push_back(path + ": not a capture+streaming device");
+        }
+    }
+    globfree(&g);
+
+    std::sort(result.devices.begin(), result.devices.end(),
+              [](const DeviceInfo& a, const DeviceInfo& b) { return a.path < b.path; });
+    return result;
+}
+
+Selection select_device(const std::vector<DeviceInfo>& devices,
+                        const FormatFilter& filter, int display_width) {
+    Selection best;
+    int best_score = INT_MIN;
+
+    for (const DeviceInfo& device : devices) {
+        std::vector<std::size_t> index_map;
+        std::vector<FormatCandidate> candidates;
+        for (std::size_t i = 0; i < device.formats.size(); ++i) {
+            if (matches(device.formats[i], filter)) {
+                index_map.push_back(i);
+                candidates.push_back(device.formats[i]);
+            }
+        }
+        if (candidates.empty()) {
+            continue;
+        }
+
+        const std::size_t local = choose_best(candidates, display_width);
+        if (local == kNoIndex) {
+            continue;
+        }
+        const int score = score_format(candidates[local], display_width).score;
+        if (score > best_score) {
+            best_score = score;
+            best.device = &device;
+            best.format_index = index_map[local];
+            best.score = score;
+        }
+    }
+
+    return best;
+}
+
+}  // namespace capviewer

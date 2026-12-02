@@ -1,0 +1,212 @@
+#include <time.h>
+
+#include <algorithm>
+#include <cstdint>
+#include <cstdio>
+#include <string>
+#include <vector>
+
+#include "capture.h"
+#include "cli.h"
+#include "config.h"
+#include "device.h"
+#include "scoring.h"
+#include "settings.h"
+#include "viewer.h"
+
+namespace {
+
+// The viewer targets the eDP-1 panel; used only to score oversize modes.
+constexpr int kDisplayWidth = 1920;
+
+double mono_now() {
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) / 1e9;
+}
+
+void print_list(const std::vector<capviewer::DeviceInfo>& devices) {
+    for (const capviewer::DeviceInfo& d : devices) {
+        std::printf("%s  %s [%s]\n", d.path.c_str(), d.card.c_str(), d.driver.c_str());
+
+        const std::size_t best = capviewer::choose_best(d.formats, kDisplayWidth);
+        for (std::size_t i = 0; i < d.formats.size(); ++i) {
+            const capviewer::FormatCandidate& f = d.formats[i];
+            const capviewer::ScoreResult s = capviewer::score_format(f, kDisplayWidth);
+            std::printf("  %s %4ux%-4u @%5.1f  score=%4d  (%s)%s\n", f.fourcc.c_str(),
+                        f.width, f.height, f.fps, s.score, s.reason.c_str(),
+                        i == best ? "  <- best" : "");
+        }
+        std::puts("");
+    }
+}
+
+std::string describe_filter(const capviewer::FormatFilter& f) {
+    std::string s;
+    if (!f.fourcc.empty()) {
+        s += " format=" + f.fourcc;
+    }
+    if (f.width > 0) {
+        s += " size=" + std::to_string(f.width) + "x" + std::to_string(f.height);
+    }
+    if (f.fps > 0.0) {
+        s += " fps=" + std::to_string(f.fps);
+    }
+    return s.empty() ? std::string("(none)") : s;
+}
+
+// Task 3: prove frames flow at source rate before any pixels are presented.
+int run_headless(const capviewer::Selection& sel, int frame_count) {
+    const capviewer::FormatCandidate& f = sel.device->formats[sel.format_index];
+    const capviewer::CaptureConfig cfg{sel.device->path, f.fourcc, f.width, f.height, f.fps};
+
+    capviewer::Capture capture;
+    std::string err;
+    if (!capture.open(cfg, err) || !capture.start(err)) {
+        std::fprintf(stderr, "capviewer: %s\n", err.c_str());
+        return 1;
+    }
+
+    const capviewer::CaptureConfig& actual = capture.config();
+    std::printf("capturing %s %ux%u @%.1f on %s — %d frames\n", actual.fourcc.c_str(),
+                actual.width, actual.height, actual.fps, actual.device.c_str(), frame_count);
+
+    const double started = mono_now();
+    int got = 0;
+    int non_monotonic = 0;
+    double last_timestamp = -1.0;
+    double delay_sum = 0.0;
+    double delay_max = 0.0;
+
+    while (got < frame_count) {
+        capviewer::Frame frame;
+        std::string frame_err;
+        if (!capture.next_frame(1000, frame, frame_err)) {
+            if (!frame_err.empty()) {
+                std::fprintf(stderr, "capviewer: %s\n", frame_err.c_str());
+                break;
+            }
+            continue;
+        }
+
+        if (last_timestamp >= 0.0 && frame.timestamp < last_timestamp) {
+            ++non_monotonic;
+        }
+        last_timestamp = frame.timestamp;
+
+        const double queue_delay = mono_now() - frame.timestamp;
+        delay_sum += queue_delay;
+        delay_max = std::max(delay_max, queue_delay);
+
+        std::string release_err;
+        if (!capture.release(frame, release_err)) {
+            std::fprintf(stderr, "capviewer: %s\n", release_err.c_str());
+            break;
+        }
+        ++got;
+    }
+
+    const double elapsed = mono_now() - started;
+    const double fps = elapsed > 0.0 ? static_cast<double>(got) / elapsed : 0.0;
+    std::printf(
+        "frames=%d elapsed=%.2fs fps=%.1f dropped=%llu non_monotonic=%d "
+        "queue_delay avg=%.2fms max=%.2fms\n",
+        got, elapsed, fps, static_cast<unsigned long long>(capture.dropped()),
+        non_monotonic, got > 0 ? (delay_sum / got) * 1000.0 : 0.0, delay_max * 1000.0);
+
+    capture.stop();
+    return got == frame_count ? 0 : 1;
+}
+
+}  // namespace
+
+int main(int argc, char** argv) {
+    const capviewer::CliResult parsed = capviewer::parse_cli(argc, argv);
+    if (!parsed.options) {
+        std::fprintf(stderr, "capviewer: %s\n\n%s", parsed.error.c_str(),
+                     capviewer::usage().c_str());
+        return 2;
+    }
+
+    const capviewer::CliOptions& o = *parsed.options;
+    if (o.help) {
+        std::fputs(capviewer::usage().c_str(), stdout);
+        return 0;
+    }
+
+    const capviewer::ProbeResult probe = capviewer::probe_devices();
+    if (probe.devices.empty()) {
+        std::fputs("capviewer: no capture devices found\n", stderr);
+        for (const std::string& w : probe.warnings) {
+            std::fprintf(stderr, "  %s\n", w.c_str());
+        }
+        return 1;
+    }
+
+    if (o.list) {
+        std::printf("capture devices: %zu\n\n", probe.devices.size());
+        print_list(probe.devices);
+        return 0;
+    }
+
+    std::vector<capviewer::DeviceInfo> candidates = probe.devices;
+    if (!o.device.empty()) {
+        candidates.erase(
+            std::remove_if(candidates.begin(), candidates.end(),
+                           [&](const capviewer::DeviceInfo& d) { return d.path != o.device; }),
+            candidates.end());
+    }
+
+    const capviewer::FormatFilter filter{o.fourcc, o.width, o.height, o.fps};
+    const capviewer::Selection sel =
+        capviewer::select_device(candidates, filter, kDisplayWidth);
+    if (sel.device == nullptr) {
+        std::fprintf(stderr, "capviewer: no format matches%s. Try --list.\n",
+                     describe_filter(filter).c_str());
+        return 1;
+    }
+
+    const capviewer::FormatCandidate& f = sel.device->formats[sel.format_index];
+    std::printf("selected %s \"%s\" %s %ux%u @%.1f  score=%d\n", sel.device->path.c_str(),
+                sel.device->card.c_str(), f.fourcc.c_str(), f.width, f.height, f.fps,
+                sel.score);
+
+    if (o.frames > 0) {
+        return run_headless(sel, o.frames);
+    }
+
+    capviewer::Settings settings;
+    const std::string config_path =
+        o.no_config ? std::string() : capviewer::config_path();
+    if (!config_path.empty()) {
+        std::string cfg_err;
+        if (capviewer::load_settings(config_path, settings, cfg_err)) {
+            std::printf("settings: %s\n", config_path.c_str());
+        } else if (!cfg_err.empty()) {
+            std::fprintf(stderr, "capviewer: config: %s\n", cfg_err.c_str());
+        }
+    }
+
+    if (o.no_audio) {
+        settings.audio_enabled = false;
+    }
+    if (o.audio_offset_ms >= 0) {
+        settings.audio_offset_ms = o.audio_offset_ms;
+    }
+    if (!o.audio_capture.empty()) {
+        settings.audio_capture = o.audio_capture;
+    }
+    if (!o.audio_playback.empty()) {
+        settings.audio_playback = o.audio_playback;
+    }
+    capviewer::clamp_settings(settings);
+
+    capviewer::ViewerOptions vo;
+    vo.fullscreen = o.fullscreen;
+    vo.full_range = o.full_range;
+    vo.stats = o.stats;
+    vo.seconds = o.seconds;
+    vo.settings = settings;
+    vo.config_path = config_path;
+    return capviewer::run_viewer(sel, vo);
+}
