@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
     }
 
     const capviewer::ProbeResult probe = capviewer::probe_devices();
-    if (probe.devices.empty()) {
+    if (probe.devices.empty() && (o.list || o.frames > 0)) {
         std::fputs("capviewer: no capture devices found\n", stderr);
         for (const std::string& w : probe.warnings) {
             std::fprintf(stderr, "  %s\n", w.c_str());
@@ -198,16 +198,18 @@ int main(int argc, char** argv) {
     const capviewer::FormatFilter filter{o.fourcc, o.width, o.height, o.fps};
     const capviewer::Selection sel =
         capviewer::select_device(candidates, filter, kDisplayWidth);
-    if (sel.device == nullptr) {
+    if (sel.device == nullptr && o.frames > 0) {
         std::fprintf(stderr, "capviewer: no format matches%s. Try --list.\n",
                      describe_filter(filter).c_str());
         return 1;
     }
 
-    const capviewer::FormatCandidate& f = sel.device->formats[sel.format_index];
-    std::printf("selected %s \"%s\" %s %ux%u @%.1f  score=%d\n", sel.device->path.c_str(),
-                sel.device->card.c_str(), f.fourcc.c_str(), f.width, f.height, f.fps,
-                sel.score);
+    if (sel.device != nullptr) {
+        const capviewer::FormatCandidate& f = sel.device->formats[sel.format_index];
+        std::printf("selected %s \"%s\" %s %ux%u @%.1f  score=%d\n",
+                    sel.device->path.c_str(), sel.device->card.c_str(),
+                    f.fourcc.c_str(), f.width, f.height, f.fps, sel.score);
+    }
 
     if (o.frames > 0) {
         return run_headless(sel, o.frames);
@@ -247,6 +249,7 @@ int main(int argc, char** argv) {
     vo.settings = settings;
     vo.filter = filter;
     vo.display_width = kDisplayWidth;
+    vo.device_path = o.device;
     vo.config_path = config_path;
-    return capviewer::run_viewer(sel, vo);
+    return capviewer::run_viewer(sel.device != nullptr ? &sel : nullptr, vo);
 }

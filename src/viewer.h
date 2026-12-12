@@ -18,13 +18,17 @@ struct ViewerOptions {
     // re-selected after re-enumeration.
     FormatFilter filter;
     int display_width = 1920;  // scoring reference for oversize modes
+    // Requested /dev/videoN (--device). Only a preference for the first
+    // connection: a card may re-enumerate under another node.
+    std::string device_path;
     // Empty means settings are memory-only (--no-config): the overlay can be
     // used, but Save reports that persistence is off.
     std::string config_path;
 };
 
-// Open the selected source and present it until the window is closed. Returns
-// a process exit code.
-int run_viewer(const Selection& selection, const ViewerOptions& options);
+// Open the selected source and present it until the window is closed. A null
+// selection starts in the waiting state and connects when a card appears.
+// Returns a process exit code.
+int run_viewer(const Selection* selection, const ViewerOptions& options);
 
 }  // namespace capviewer

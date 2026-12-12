@@ -21,6 +21,7 @@
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
+#include "retry_countdown.h"
 #include "settings.h"
 #include "stats.h"
 #include "stream_health.h"
@@ -42,10 +43,11 @@ struct KeyBridge {
 
 enum class StreamState { Playing, Waiting };
 
-// A normal frame gap is ~16 ms; 2 s is well beyond any hiccup. Re-probe once a
-// second so a replug is noticed promptly without spinning on V4L2 ioctls.
+// A normal frame gap is ~16 ms; 2 s is well beyond any hiccup. After a loss
+// the viewer waits 3 s, then tries once to reopen the card, and starts the
+// countdown again if that fails.
 constexpr double kLossTimeout = 2.0;
-constexpr double kProbeInterval = 1.0;
+constexpr double kRetryDelay = 3.0;
 
 bool map_key(int key, UiKey& out_key) {
     switch (key) {
@@ -356,32 +358,35 @@ bool request_tearing(GLFWwindow* window, TearingState& state) {
 
 }  // namespace
 
-int run_viewer(const Selection& selection, const ViewerOptions& options) {
-    if (selection.device == nullptr) {
+int run_viewer(const Selection* selection, const ViewerOptions& options) {
+    if (selection != nullptr && selection->device == nullptr) {
         std::fputs("capviewer: no source selected\n", stderr);
         return 1;
     }
 
-    const FormatCandidate& chosen = selection.device->formats[selection.format_index];
-    if (chosen.fourcc != "YUYV" && chosen.fourcc != "UYVY") {
-        std::fprintf(stderr,
-                     "capviewer: presentation currently handles YUYV/UYVY, not %s.\n"
-                     "          Force one with --format YUYV (MJPG decode is task 6).\n",
-                     chosen.fourcc.c_str());
-        return 1;
-    }
-    if (chosen.width % 2 != 0) {
-        std::fputs("capviewer: odd frame width is not supported\n", stderr);
-        return 1;
-    }
-
-    const CaptureConfig cfg{selection.device->path, chosen.fourcc, chosen.width,
-                            chosen.height, chosen.fps};
     Capture capture;
     std::string err;
-    if (!capture.open(cfg, err) || !capture.start(err)) {
-        std::fprintf(stderr, "capviewer: %s\n", err.c_str());
-        return 1;
+    if (selection != nullptr) {
+        const FormatCandidate& chosen =
+            selection->device->formats[selection->format_index];
+        if (chosen.fourcc != "YUYV" && chosen.fourcc != "UYVY") {
+            std::fprintf(stderr,
+                         "capviewer: presentation currently handles YUYV/UYVY, not %s.\n"
+                         "          Force one with --format YUYV (MJPG decode is task 6).\n",
+                         chosen.fourcc.c_str());
+            return 1;
+        }
+        if (chosen.width % 2 != 0) {
+            std::fputs("capviewer: odd frame width is not supported\n", stderr);
+            return 1;
+        }
+
+        const CaptureConfig cfg{selection->device->path, chosen.fourcc, chosen.width,
+                                chosen.height, chosen.fps};
+        if (!capture.open(cfg, err) || !capture.start(err)) {
+            std::fprintf(stderr, "capviewer: %s\n", err.c_str());
+            return 1;
+        }
     }
     const CaptureConfig& actual = capture.config();
 
@@ -434,12 +439,15 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
 
     TearingState tearing_state;
     const bool tearing = request_tearing(window, tearing_state);
-    std::string speed_note;
-    if (!selection.device->usb_speed.empty()) {
-        speed_note = "  usb " + selection.device->usb_speed + " Mbit/s";
+    if (selection != nullptr) {
+        std::string speed_note;
+        if (!selection->device->usb_speed.empty()) {
+            speed_note = "  usb " + selection->device->usb_speed + " Mbit/s";
+        }
+        std::printf("source: %s %ux%u %s @%.1f%s\n", actual.device.c_str(),
+                    actual.width, actual.height, actual.fourcc.c_str(), actual.fps,
+                    speed_note.c_str());
     }
-    std::printf("source: %s %ux%u %s @%.1f%s\n", actual.device.c_str(), actual.width,
-                actual.height, actual.fourcc.c_str(), actual.fps, speed_note.c_str());
     std::printf("display: %s, tearing: %s\n",
                 glfwGetPlatform() == GLFW_PLATFORM_WAYLAND ? "wayland" : "other",
                 tearing ? "async requested (no ack; needs allow_tearing = true)"
@@ -501,10 +509,12 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     GLsizei tex_w = static_cast<GLsizei>(actual.width / 2);
     GLsizei tex_h = static_cast<GLsizei>(actual.height);
 
-    const CardIdentity wanted = identity_of(*selection.device);
-    StreamState state = StreamState::Playing;
+    CardIdentity wanted =
+        selection != nullptr ? identity_of(*selection->device) : CardIdentity{};
+    StreamState state = selection != nullptr ? StreamState::Playing
+                                             : StreamState::Waiting;
     double last_frame_time = mono_now();
-    double last_probe_time = 0.0;
+    double retry_at = state == StreamState::Waiting ? mono_now() + kRetryDelay : 0.0;
     bool texture_needs_realloc = false;
 
     // A UVC device can deliver short frames when the USB link cannot carry the
@@ -515,7 +525,8 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     std::size_t expected_bytes =
         static_cast<std::size_t>(actual.width) * actual.height * 2;
     unsigned long long incomplete_frames = 0;
-    std::string current_usb_speed = selection.device->usb_speed;
+    std::string current_usb_speed =
+        selection != nullptr ? selection->device->usb_speed : std::string();
 
     const double started = mono_now();
     long long presented = 0;
@@ -575,7 +586,9 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         }
     };
 
-    sync_audio();
+    if (state == StreamState::Playing) {
+        sync_audio();
+    }
     if (audio.running()) {
         std::printf("audio: on  capture=%s playback=%s offset=%dms\n",
                     audio.capture_device().c_str(), audio.playback_device().c_str(),
@@ -630,7 +643,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         audio_start_failed = false;
         have_frame = false;
         state = StreamState::Waiting;
-        last_probe_time = 0.0;
+        retry_at = mono_now() + kRetryDelay;
         hud_latencies.clear();
         interval_latencies.clear();
         hud_fps = 0.0;
@@ -742,30 +755,51 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             on_stream_loss();
         }
 
-        if (state == StreamState::Waiting &&
-            now - last_probe_time >= kProbeInterval) {
-            last_probe_time = now;
+        if (state == StreamState::Waiting && now >= retry_at) {
             const ProbeResult probe = probe_devices();
-            const DeviceInfo* match = find_matching(probe.devices, wanted);
-            if (match != nullptr) {
-                // Selection holds a pointer into this vector, so keep it alive
-                // until the CaptureConfig has copied everything it needs.
-                std::vector<DeviceInfo> candidates{*match};
-                keep_presentable_formats(candidates);
-                prefer_link_fitting_formats(candidates[0]);
-                const Selection re =
-                    select_device(candidates, options.filter, options.display_width);
-                if (re.device != nullptr) {
-                    const FormatCandidate& cf = re.device->formats[re.format_index];
-                    if (reopen(*match, cf)) {
-                        state = StreamState::Playing;
-                        set_status("CARD RECONNECTED");
-                        std::printf("reconnected %s \"%s\" %s %ux%u @%.1f\n",
-                                    actual.device.c_str(), match->card.c_str(),
-                                    actual.fourcc.c_str(), actual.width, actual.height,
-                                    actual.fps);
+            std::vector<DeviceInfo> pool = probe.devices;
+            const bool have_identity = !wanted.card.empty() || !wanted.driver.empty();
+            if (have_identity) {
+                // Copy before clearing: match points into pool.
+                const DeviceInfo* match = find_matching(pool, wanted);
+                std::vector<DeviceInfo> matched;
+                if (match != nullptr) {
+                    matched.push_back(*match);
+                }
+                pool = std::move(matched);
+            } else if (!options.device_path.empty()) {
+                std::vector<DeviceInfo> requested;
+                for (const DeviceInfo& d : pool) {
+                    if (d.path == options.device_path) {
+                        requested.push_back(d);
                     }
                 }
+                if (!requested.empty()) {
+                    pool = std::move(requested);
+                }
+            }
+            keep_presentable_formats(pool);
+            for (DeviceInfo& d : pool) {
+                prefer_link_fitting_formats(d);
+            }
+            const Selection re =
+                select_device(pool, options.filter, options.display_width);
+            bool connected = false;
+            if (re.device != nullptr) {
+                const FormatCandidate& cf = re.device->formats[re.format_index];
+                if (reopen(*re.device, cf)) {
+                    wanted = identity_of(*re.device);
+                    state = StreamState::Playing;
+                    set_status("CARD RECONNECTED");
+                    std::printf("reconnected %s \"%s\" %s %ux%u @%.1f\n",
+                                actual.device.c_str(), re.device->card.c_str(),
+                                actual.fourcc.c_str(), actual.width, actual.height,
+                                actual.fps);
+                    connected = true;
+                }
+            }
+            if (!connected) {
+                retry_at = now + kRetryDelay;
             }
         }
         if (ui.settings_open) {
@@ -788,8 +822,11 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         // the card is gone or it delivers frames the link cannot carry.
         const bool no_picture = !have_frame && incomplete_frames > 0;
         const bool show_waiting = state == StreamState::Waiting || no_picture;
-        std::string wait_detail = "WAITING FOR CAPTURE CARD";
-        if (no_picture) {
+        std::string wait_detail;
+        if (state == StreamState::Waiting) {
+            wait_detail = "RETRYING IN " +
+                          std::to_string(retry_seconds_left(now, retry_at)) + "S";
+        } else {
             wait_detail = "USB LINK TOO SLOW";
         }
         if (!current_usb_speed.empty()) {
@@ -911,7 +948,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                         set_status("MODE DOWN");
                     } else {
                         state = StreamState::Waiting;
-                        last_probe_time = 0.0;
+                        retry_at = now + kRetryDelay;
                     }
                 } else {
                     std::fprintf(stderr,
