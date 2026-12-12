@@ -25,17 +25,36 @@ double mono_now() {
     return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) / 1e9;
 }
 
+bool presentable(const capviewer::FormatCandidate& f) {
+    return f.fourcc == "YUYV" || f.fourcc == "UYVY";
+}
+
 void print_list(const std::vector<capviewer::DeviceInfo>& devices) {
     for (const capviewer::DeviceInfo& d : devices) {
         std::printf("%s  %s [%s]\n", d.path.c_str(), d.card.c_str(), d.driver.c_str());
 
-        const std::size_t best = capviewer::choose_best(d.formats, kDisplayWidth);
+        // Mark the best mode the viewer can actually present, so --list agrees
+        // with what autodetect selects for normal playback.
+        std::vector<capviewer::FormatCandidate> displayable;
+        std::vector<std::size_t> index_map;
+        for (std::size_t i = 0; i < d.formats.size(); ++i) {
+            if (presentable(d.formats[i])) {
+                displayable.push_back(d.formats[i]);
+                index_map.push_back(i);
+            }
+        }
+        const std::size_t best_local = capviewer::choose_best(displayable, kDisplayWidth);
+        const std::size_t best = best_local == capviewer::kNoIndex
+                                     ? capviewer::kNoIndex
+                                     : index_map[best_local];
+
         for (std::size_t i = 0; i < d.formats.size(); ++i) {
             const capviewer::FormatCandidate& f = d.formats[i];
             const capviewer::ScoreResult s = capviewer::score_format(f, kDisplayWidth);
-            std::printf("  %s %4ux%-4u @%5.1f  score=%4d  (%s)%s\n", f.fourcc.c_str(),
+            std::printf("  %s %4ux%-4u @%5.1f  score=%4d  (%s)%s%s\n", f.fourcc.c_str(),
                         f.width, f.height, f.fps, s.score, s.reason.c_str(),
-                        i == best ? "  <- best" : "");
+                        i == best ? "  <- best" : "",
+                        presentable(f) ? "" : "  [not presentable]");
         }
         std::puts("");
     }
@@ -133,6 +152,10 @@ int main(int argc, char** argv) {
         std::fputs(capviewer::usage().c_str(), stdout);
         return 0;
     }
+    if (o.version) {
+        std::printf("capviewer %s\n", capviewer::version_string().c_str());
+        return 0;
+    }
 
     const capviewer::ProbeResult probe = capviewer::probe_devices();
     if (probe.devices.empty()) {
@@ -155,6 +178,13 @@ int main(int argc, char** argv) {
             std::remove_if(candidates.begin(), candidates.end(),
                            [&](const capviewer::DeviceInfo& d) { return d.path != o.device; }),
             candidates.end());
+    }
+
+    // Headless capture can exercise any advertised format; presentation can
+    // only display packed YUYV/UYVY. Filter for the normal playback path so
+    // autodetect never selects a mode the viewer would immediately reject.
+    if (o.frames == 0) {
+        capviewer::keep_presentable_formats(candidates);
     }
 
     const capviewer::FormatFilter filter{o.fourcc, o.width, o.height, o.fps};

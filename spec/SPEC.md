@@ -72,6 +72,7 @@ Build:      cmake --build build -j
 Test:       ctest --test-dir build --output-on-failure
 Run:        ./build/capviewer
 List:       ./build/capviewer --list
+Version:    ./build/capviewer --version
 Run+stats:  ./build/capviewer --stats
 Windowed:   ./build/capviewer --windowed --seconds 5 --stats
 No audio:   ./build/capviewer --no-audio
@@ -339,8 +340,11 @@ the valid list printed.
 6. The stats HUD (F1) shows FPS and p50/p95 latency and adds no measurable
    latency of its own.
 7. Autodetect picks the real card's YUYV 1080p60 over the webcam; the same
-   binary falls back to the webcam (720p30 MJPG/640x480 YUYV) with no code
-   change.
+   binary falls back to the webcam with no code change. Formats the presenter
+   cannot display (e.g. MJPG) are excluded from the selection set, so the
+   webcam falls back to its best YUYV mode; `--list` marks such formats
+   `[not presentable]`. MJPG capture remains available in headless `--frames`
+   mode.
 8. The settings overlay (F2) changes saturation/brightness/contrast/gamma/theme
    live, is fully keyboard-driven, and leaves the video size/aspect untouched.
 9. Audio is integrated in-app with ≤250 ms adjustable delay; enabling,

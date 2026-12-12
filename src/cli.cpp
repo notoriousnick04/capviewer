@@ -5,6 +5,10 @@
 #include <cstdlib>
 #include <utility>
 
+#ifndef CAPVIEWER_VERSION
+#define CAPVIEWER_VERSION "0.0.0"
+#endif
+
 namespace capviewer {
 namespace {
 
@@ -111,6 +115,8 @@ CliResult parse_cli(int argc, const char* const* argv) {
 
         if (arg == "--help" || arg == "-h") {
             opts.help = true;
+        } else if (arg == "--version") {
+            opts.version = true;
         } else if (arg == "--list") {
             opts.list = true;
         } else if (arg == "--stats") {
@@ -203,6 +209,7 @@ std::string usage() {
            "\n"
            "Options:\n"
            "  -h, --help        Show this help and exit\n"
+           "      --version     Show the version and exit\n"
            "      --list        List capture devices, formats and scores, then exit\n"
            "      --device P    Use a specific device node (default: autodetect)\n"
            "      --format F    Force a pixel format fourcc, e.g. YUYV (default: best)\n"
@@ -219,5 +226,7 @@ std::string usage() {
            "      --audio-capture D  ALSA capture device (default: auto)\n"
            "      --audio-playback D ALSA playback device (default: default)\n";
 }
+
+std::string version_string() { return CAPVIEWER_VERSION; }
 
 }  // namespace capviewer

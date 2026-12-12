@@ -8,6 +8,7 @@ namespace capviewer {
 // Everything the CLI can influence. Empty/zero means "let autodetect decide".
 struct CliOptions {
     bool help = false;
+    bool version = false;
     bool list = false;
     bool stats = false;
     bool fullscreen = true;
@@ -39,5 +40,8 @@ CliResult parse_cli(int argc, const char* const* argv);
 
 // Human-readable usage text (ends with a newline).
 std::string usage();
+
+// Project version, from the CMake project() version.
+std::string version_string();
 
 }  // namespace capviewer

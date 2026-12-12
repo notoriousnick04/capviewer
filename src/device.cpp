@@ -60,7 +60,7 @@ std::optional<DeviceInfo> probe_one(const std::string& path) {
 
     for (std::uint32_t fi = 0;; ++fi) {
         v4l2_fmtdesc fmt{};
-        fmt.type = V4L2_CAP_VIDEO_CAPTURE;
+        fmt.type = V4L2_BUF_TYPE_VIDEO_CAPTURE;
         fmt.index = fi;
         if (v4l2_ioctl(fd, VIDIOC_ENUM_FMT, &fmt) < 0) {
             break;
@@ -131,6 +131,14 @@ bool matches(const FormatCandidate& c, const FormatFilter& f) {
 }
 
 }  // namespace
+
+void keep_presentable_formats(std::vector<DeviceInfo>& devices) {
+    for (DeviceInfo& d : devices) {
+        std::erase_if(d.formats, [](const FormatCandidate& c) {
+            return c.fourcc != "YUYV" && c.fourcc != "UYVY";
+        });
+    }
+}
 
 ProbeResult probe_devices() {
     ProbeResult result;

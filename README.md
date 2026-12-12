@@ -48,6 +48,7 @@ ctest --test-dir build --output-on-failure
 Useful options:
 
 ```sh
+./build/capviewer --version
 ./build/capviewer --list
 ./build/capviewer --device /dev/video2
 ./build/capviewer --stats
@@ -59,6 +60,7 @@ Useful options:
 
 CLI highlights (see `./build/capviewer --help` for full list):
 
+- `--version` - print the version and exit
 - `--device PATH` - use a specific V4L2 device
 - `--format FOURCC` - force format (e.g. `YUYV`)
 - `--size WxH` - force size
@@ -91,6 +93,6 @@ Config is saved only explicitly (`S` or `SAVE & CLOSE` in settings). Use `--no-c
 
 ## Notes
 
-- Presentation currently handles **YUYV/UYVY**. MJPG decode is not implemented on the hot path.
+- Presentation currently handles **YUYV/UYVY**. MJPG decode is not implemented on the hot path. Autodetect skips formats it cannot present, so a webcam that advertises only MJPG at its fastest mode falls back to its best YUYV mode; `--list` marks such modes `[not presentable]`. Headless `--frames N` still exercises any advertised format.
 - Wayland tearing-control is requested opportunistically; actual tearing depends on compositor support/configuration.
 - The project is Linux-focused and uses raw V4L2/ALSA/Wayland APIs.

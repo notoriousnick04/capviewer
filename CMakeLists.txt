@@ -19,6 +19,7 @@ add_library(capviewer_core
     src/ui_state.cpp
 )
 target_include_directories(capviewer_core PUBLIC src)
+target_compile_definitions(capviewer_core PUBLIC CAPVIEWER_VERSION="${PROJECT_VERSION}")
 target_compile_options(capviewer_core PRIVATE -Wall -Wextra -Wpedantic)
 
 # --- GUI dependencies (vendored; no root installs) -------------------------

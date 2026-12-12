@@ -39,17 +39,20 @@ void test_defaults() {
     CHECK(r.options->seconds == 0.0);
     CHECK(!r.options->no_config);
     CHECK(!r.options->no_audio);
+    CHECK(!r.options->version);
     CHECK(r.options->audio_offset_ms == -1);
 }
 
 void test_flags() {
-    auto r = parse({"--help", "--list", "--stats", "--windowed", "--full-range"});
+    auto r = parse({"--help", "--list", "--stats", "--windowed", "--full-range",
+                    "--version"});
     CHECK(r.options.has_value());
     CHECK(r.options->help);
     CHECK(r.options->list);
     CHECK(r.options->stats);
     CHECK(!r.options->fullscreen);
     CHECK(r.options->full_range);
+    CHECK(r.options->version);
 
     auto extra = parse({"--no-config", "--no-audio"});
     CHECK(extra.options.has_value());

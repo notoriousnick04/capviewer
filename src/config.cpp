@@ -66,10 +66,17 @@ bool parse_bool(const std::string& s, bool& out) {
 }  // namespace
 
 std::string config_path() {
+    // XDG_CONFIG_HOME and HOME are required to be absolute; a relative value
+    // would make the config path depend on the current working directory.
+    const char* const xdg = std::getenv("XDG_CONFIG_HOME");
+    const char* const home = std::getenv("HOME");
+    const bool xdg_ok = xdg != nullptr && xdg[0] == '/' && xdg[1] != '\0';
+    const bool home_ok = home != nullptr && home[0] == '/' && home[1] != '\0';
+
     std::string base;
-    if (const char* xdg = std::getenv("XDG_CONFIG_HOME"); xdg != nullptr && *xdg != '\0') {
+    if (xdg_ok) {
         base = xdg;
-    } else if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+    } else if (home_ok) {
         base = std::string(home) + "/.config";
     } else {
         return {};

@@ -37,6 +37,11 @@ struct Selection {
     int score = 0;
 };
 
+// Drop formats the presenter cannot display. The viewer only handles
+// packed YUYV/UYVY, so leaving e.g. MJPG in the candidate set lets scoring
+// pick a mode that presentation then immediately rejects.
+void keep_presentable_formats(std::vector<DeviceInfo>& devices);
+
 // Apply the filter, score what remains, and pick the best device+format.
 Selection select_device(const std::vector<DeviceInfo>& devices,
                         const FormatFilter& filter, int display_width);

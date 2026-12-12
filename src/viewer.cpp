@@ -21,6 +21,7 @@
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
 #include "settings.h"
+#include "stats.h"
 #include "tearing-control-v1-client-protocol.h"
 #include "ui.h"
 
@@ -89,6 +90,9 @@ void cursor_pos_cb(GLFWwindow* window, double /*x*/, double /*y*/) {
     bridge->last_mouse_activity = mono_now();
     if (bridge->cursor_hidden) {
         glfwSetCursor(window, nullptr);
+        // Reset the mode too: the fallback hide uses GLFW_CURSOR_HIDDEN, which
+        // setting a custom cursor cannot undo on its own.
+        glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
         bridge->cursor_hidden = false;
     }
 }
@@ -185,16 +189,18 @@ void main() {
                                              float(u_height - 1))));
     vec4 p = texelFetch(u_tex, texel_coord, 0) * 255.0;
 
-    float y = right ? p.b : p.r;
-    float cb = u_uyvy ? p.r : p.g;
-    float cr = u_uyvy ? p.b : p.a;
+    float y;
+    float cb;
+    float cr;
     if (!u_uyvy) {
-        y  = right ? p.b : p.r;
+        // YUYV: Y0 U Y1 V -> texel (Y0, U, Y1, V)
+        y = right ? p.b : p.r;
         cb = p.g;
         cr = p.a;
     } else {
+        // UYVY: U Y0 V Y1 -> texel (U, Y0, V, Y1)
+        y = right ? p.a : p.g;
         cb = p.r;
-        y  = right ? p.a : p.g;
         cr = p.b;
     }
 
@@ -273,9 +279,25 @@ GLuint link_program(std::string& err) {
 }
 
 struct TearingState {
-    bool have_manager = false;
     wl_registry* registry = nullptr;
     wp_tearing_control_manager_v1* manager = nullptr;
+    wp_tearing_control_v1* control = nullptr;
+
+    TearingState() = default;
+    TearingState(const TearingState&) = delete;
+    TearingState& operator=(const TearingState&) = delete;
+    ~TearingState() { release(); }
+
+    void release() {
+        if (control != nullptr) {
+            wp_tearing_control_v1_destroy(control);
+            control = nullptr;
+        }
+        if (manager != nullptr) {
+            wp_tearing_control_manager_v1_destroy(manager);
+            manager = nullptr;
+        }
+    }
 };
 
 void tearing_registry_global(void* data, wl_registry* /*registry*/, uint32_t name,
@@ -285,13 +307,12 @@ void tearing_registry_global(void* data, wl_registry* /*registry*/, uint32_t nam
         const uint32_t v = std::min(version, 1u);
         state->manager = static_cast<wp_tearing_control_manager_v1*>(
             wl_registry_bind(state->registry, name, &wp_tearing_control_manager_v1_interface, v));
-        state->have_manager = true;
     }
 }
 
 void tearing_registry_global_remove(void*, wl_registry*, uint32_t) {}
 
-bool request_tearing(GLFWwindow* window) {
+bool request_tearing(GLFWwindow* window, TearingState& state) {
     if (glfwGetPlatform() != GLFW_PLATFORM_WAYLAND) {
         return false;
     }
@@ -301,7 +322,6 @@ bool request_tearing(GLFWwindow* window) {
         return false;
     }
 
-    TearingState state;
     state.registry = wl_display_get_registry(display);
     static const wl_registry_listener kListener = {tearing_registry_global,
                                                   tearing_registry_global_remove};
@@ -311,16 +331,17 @@ bool request_tearing(GLFWwindow* window) {
 
     bool requested = false;
     if (state.manager != nullptr) {
-        wp_tearing_control_v1* control =
+        state.control =
             wp_tearing_control_manager_v1_get_tearing_control(state.manager, surface);
-        if (control != nullptr) {
+        if (state.control != nullptr) {
             wp_tearing_control_v1_set_presentation_hint(
-                control, WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC);
+                state.control, WP_TEARING_CONTROL_V1_PRESENTATION_HINT_ASYNC);
             requested = true;
         }
     }
 
     wl_registry_destroy(state.registry);
+    state.registry = nullptr;
     return requested;
 }
 
@@ -402,7 +423,8 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     glfwSetCursorPosCallback(window, cursor_pos_cb);
     glfwSetKeyCallback(window, key_cb);
 
-    const bool tearing = request_tearing(window);
+    TearingState tearing_state;
+    const bool tearing = request_tearing(window, tearing_state);
     std::printf("source: %s %ux%u %s @%.1f\n", actual.device.c_str(), actual.width,
                 actual.height, actual.fourcc.c_str(), actual.fps);
     std::printf("display: %s, tearing: %s\n",
@@ -435,6 +457,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
+        tearing_state.release();
         glfwDestroyWindow(window);
         glfwTerminate();
         return 1;
@@ -467,9 +490,8 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
 
     const double started = mono_now();
     long long presented = 0;
-    double latency_sum = 0.0;
-    double latency_max = 0.0;
-    std::vector<double> latencies;
+    // Bounded window: a long session must not accumulate one double per frame.
+    RollingStats<8192> latencies;
     std::vector<double> interval_latencies;
     double interval_start = started;
     unsigned long long interval_dropped = capture.dropped();
@@ -596,9 +618,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             have_frame = true;
 
             ++presented;
-            latency_sum += latency;
-            latency_max = std::max(latency_max, latency);
-            latencies.push_back(latency);
+            latencies.add(latency);
             interval_latencies.push_back(latency);
 
             hud_latencies.push_back(latency);
@@ -621,6 +641,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             bridge.last_mouse_activity = now;
             if (bridge.cursor_hidden) {
                 glfwSetCursor(window, nullptr);
+                glfwSetInputMode(window, GLFW_CURSOR, GLFW_CURSOR_NORMAL);
                 bridge.cursor_hidden = false;
             }
         } else if (!bridge.cursor_hidden && now - bridge.last_mouse_activity >= 3.0) {
@@ -700,8 +721,9 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             last_present = now;
         }
 
-        if (got_frame) {
-            capture.release(frame, frame_err);
+        if (got_frame && !capture.release(frame, frame_err)) {
+            std::fprintf(stderr, "capviewer: %s\n", frame_err.c_str());
+            break;
         }
         if (options.stats && now - interval_start >= 1.0) {
             const double span = now - interval_start;
@@ -723,14 +745,14 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     }
 
     const double elapsed = mono_now() - started;
-    const double p50 = percentile(latencies, 0.50) * 1000.0;
-    const double p95 = percentile(latencies, 0.95) * 1000.0;
+    const double p50 = latencies.p50() * 1000.0;
+    const double p95 = latencies.p95() * 1000.0;
     std::printf(
         "presented=%lld elapsed=%.2fs fps=%.1f latency avg=%.2fms p50=%.2fms "
         "p95=%.2fms max=%.2fms dropped=%llu\n",
         presented, elapsed, elapsed > 0.0 ? static_cast<double>(presented) / elapsed : 0.0,
-        presented > 0 ? (latency_sum / presented) * 1000.0 : 0.0, p50, p95,
-        latency_max * 1000.0, static_cast<unsigned long long>(capture.dropped()));
+        latencies.avg() * 1000.0, p50, p95, latencies.max() * 1000.0,
+        static_cast<unsigned long long>(capture.dropped()));
 
     audio.stop();
 
@@ -746,6 +768,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         glfwDestroyCursor(bridge.empty_cursor);
         bridge.empty_cursor = nullptr;
     }
+    tearing_state.release();
     glfwDestroyWindow(window);
     glfwTerminate();
     capture.stop();

@@ -13,6 +13,16 @@ target_link_libraries(test_v4l_util PRIVATE capviewer_core)
 target_compile_options(test_v4l_util PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME v4l_util COMMAND test_v4l_util)
 
+add_executable(test_device test_device.cpp)
+target_link_libraries(test_device PRIVATE capviewer_core)
+target_compile_options(test_device PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME device COMMAND test_device)
+
+add_executable(test_stats test_stats.cpp)
+target_link_libraries(test_stats PRIVATE capviewer_core)
+target_compile_options(test_stats PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME stats COMMAND test_stats)
+
 add_executable(test_config test_config.cpp)
 target_link_libraries(test_config PRIVATE capviewer_core)
 target_compile_options(test_config PRIVATE -Wall -Wextra -Wpedantic)

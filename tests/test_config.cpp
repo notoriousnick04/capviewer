@@ -136,6 +136,26 @@ void test_save_load() {
     std::filesystem::remove_all(root, ec);
 }
 
+void test_config_path_rejects_relative_xdg() {
+    // XDG_CONFIG_HOME must be absolute; a relative value must not be used.
+    const char* old = std::getenv("XDG_CONFIG_HOME");
+    const std::string saved = old != nullptr ? old : "";
+    const bool had = old != nullptr;
+    const char* home = std::getenv("HOME");
+    const std::string expected = (home != nullptr && *home != '\0')
+                                     ? std::string(home) + "/.config/capviewer/capviewer.conf"
+                                     : std::string();
+
+    CHECK(::setenv("XDG_CONFIG_HOME", "relative/config", 1) == 0);
+    CHECK(capviewer::config_path() == expected);
+
+    if (had) {
+        ::setenv("XDG_CONFIG_HOME", saved.c_str(), 1);
+    } else {
+        ::unsetenv("XDG_CONFIG_HOME");
+    }
+}
+
 void test_config_path() {
     const char* old = std::getenv("XDG_CONFIG_HOME");
     std::string saved = old != nullptr ? old : "";
@@ -162,6 +182,7 @@ int main() {
     test_bad_input();
     test_roundtrip();
     test_save_load();
+    test_config_path_rejects_relative_xdg();
     test_config_path();
 
     if (g_failures == 0) {
