@@ -150,6 +150,10 @@ CliResult parse_cli(int argc, const char* const* argv) {
             if (!need_value(opts.device)) {
                 return {std::nullopt, "--device requires a path"};
             }
+        } else if (arg == "--card") {
+            if (!need_value(opts.card)) {
+                return {std::nullopt, "--card requires a name"};
+            }
         } else if (arg == "--format") {
             std::string v;
             if (!need_value(v)) {
@@ -212,6 +216,7 @@ std::string usage() {
            "      --version     Show the version and exit\n"
            "      --list        List capture devices, formats and scores, then exit\n"
            "      --device P    Use a specific device node (default: autodetect)\n"
+           "      --card NAME   Only use devices whose name contains NAME\n"
            "      --format F    Force a pixel format fourcc, e.g. YUYV (default: best)\n"
            "      --size WxH    Force a capture size, e.g. 1920x1080 (default: best)\n"
            "      --fps N       Force a frame rate (default: best)\n"

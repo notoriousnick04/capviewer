@@ -776,15 +776,22 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                     matched.push_back(*match);
                 }
                 pool = std::move(matched);
-            } else if (!options.device_path.empty()) {
-                std::vector<DeviceInfo> requested;
-                for (const DeviceInfo& d : pool) {
-                    if (d.path == options.device_path) {
-                        requested.push_back(d);
-                    }
+            } else {
+                if (!options.card_filter.empty()) {
+                    std::erase_if(pool, [&](const DeviceInfo& d) {
+                        return !matches_card_name(d.card, options.card_filter);
+                    });
                 }
-                if (!requested.empty()) {
-                    pool = std::move(requested);
+                if (!options.device_path.empty()) {
+                    std::vector<DeviceInfo> requested;
+                    for (const DeviceInfo& d : pool) {
+                        if (d.path == options.device_path) {
+                            requested.push_back(d);
+                        }
+                    }
+                    if (!requested.empty()) {
+                        pool = std::move(requested);
+                    }
                 }
             }
             keep_presentable_formats(pool);

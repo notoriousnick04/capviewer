@@ -17,6 +17,7 @@ struct CliOptions {
     bool no_audio = false;
 
     std::string device;   // e.g. /dev/video0
+    std::string card;     // only devices whose card name contains this
     std::string fourcc;   // e.g. YUYV
     int width = 0;        // 0 => autodetect
     int height = 0;       // 0 => autodetect

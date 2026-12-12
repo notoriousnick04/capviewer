@@ -28,6 +28,10 @@ ProbeResult probe_devices();
 // Returns 0 when unknown. 480 means USB2, which cannot carry 1080p60 YUYV.
 int usb_speed_mbps(const std::string& speed);
 
+// Case-insensitive substring match of a device's card name. An empty filter
+// matches everything; used to ignore other capture devices like a webcam.
+bool matches_card_name(const std::string& card, const std::string& filter);
+
 // Estimated uncompressed bitrate of a mode in Mbit/s (conservative 2 bytes
 // per pixel for every format).
 double estimated_mbps(const FormatCandidate& format);

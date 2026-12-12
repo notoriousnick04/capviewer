@@ -91,6 +91,10 @@ void test_values() {
     CHECK(audio.options->audio_offset_ms == 120);
     CHECK(audio.options->audio_capture == "hw:0,0");
     CHECK(audio.options->audio_playback == "pulse");
+
+    auto card = parse({"--card", "USB3 Video"});
+    CHECK(card.options.has_value());
+    CHECK(card.options->card == "USB3 Video");
 }
 
 void test_failures() {
@@ -105,6 +109,7 @@ void test_failures() {
     CHECK(!parse({"--format", "TOOLONG"}).options);
     CHECK(!parse({"--format", "YU"}).options);
     CHECK(!parse({"--device"}).options);
+    CHECK(!parse({"--card"}).options);
     CHECK(!parse({"--frames", "0"}).options);
     CHECK(!parse({"--frames", "-1"}).options);
     CHECK(!parse({"--frames", "abc"}).options);

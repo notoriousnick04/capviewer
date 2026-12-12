@@ -176,6 +176,14 @@ int main(int argc, char** argv) {
     }
 
     std::vector<capviewer::DeviceInfo> candidates = probe.devices;
+    if (!o.card.empty()) {
+        candidates.erase(
+            std::remove_if(candidates.begin(), candidates.end(),
+                           [&](const capviewer::DeviceInfo& d) {
+                               return !capviewer::matches_card_name(d.card, o.card);
+                           }),
+            candidates.end());
+    }
     if (!o.device.empty()) {
         candidates.erase(
             std::remove_if(candidates.begin(), candidates.end(),
@@ -250,6 +258,7 @@ int main(int argc, char** argv) {
     vo.filter = filter;
     vo.display_width = kDisplayWidth;
     vo.device_path = o.device;
+    vo.card_filter = o.card;
     vo.config_path = config_path;
     return capviewer::run_viewer(sel.device != nullptr ? &sel : nullptr, vo);
 }

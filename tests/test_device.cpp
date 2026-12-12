@@ -105,6 +105,18 @@ void test_prefer_link_fitting_formats() {
     CHECK(huge.formats[0].width == 1280);  // smallest bitrate kept
 }
 
+// The card filter must ignore the webcam even when the capture card is
+// absent or re-enumerates; matching is a case-insensitive substring.
+void test_card_name_matching() {
+    CHECK(capviewer::matches_card_name("USB3 Video: USB3 Video", ""));
+    CHECK(capviewer::matches_card_name("USB3 Video: USB3 Video", "USB3 Video"));
+    CHECK(capviewer::matches_card_name("USB3 Video: USB3 Video", "usb3 video"));
+    CHECK(capviewer::matches_card_name("USB3 Video: USB3 Video", "video"));
+    CHECK(!capviewer::matches_card_name("USB2.0 HD UVC WebCam: USB2.0 HD",
+                                        "USB3 Video"));
+    CHECK(!capviewer::matches_card_name("USB2.0 HD UVC WebCam: USB2.0 HD", "usb3"));
+}
+
 // After filtering, the normal selection path picks a mode the viewer accepts.
 void test_selection_picks_presentable_mode() {
     capviewer::DeviceInfo d;
@@ -126,6 +138,7 @@ int main() {
     test_unpresentable_formats_are_excluded();
     test_device_with_only_unpresentable_formats_is_skipped();
     test_usb_speed_parsing();
+    test_card_name_matching();
     test_link_fit_estimates();
     test_prefer_link_fitting_formats();
     test_selection_picks_presentable_mode();

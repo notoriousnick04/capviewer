@@ -175,6 +175,25 @@ int usb_speed_mbps(const std::string& speed) {
     return static_cast<int>(value);
 }
 
+bool matches_card_name(const std::string& card, const std::string& filter) {
+    if (filter.empty()) {
+        return true;
+    }
+    auto lower = [](char c) {
+        const unsigned char u = static_cast<unsigned char>(c);
+        return static_cast<char>(u >= 'A' && u <= 'Z' ? u - 'A' + 'a' : u);
+    };
+    std::string hay = card;
+    std::string needle = filter;
+    for (char& c : hay) {
+        c = lower(c);
+    }
+    for (char& c : needle) {
+        c = lower(c);
+    }
+    return hay.find(needle) != std::string::npos;
+}
+
 double estimated_mbps(const FormatCandidate& format) {
     if (format.width == 0 || format.height == 0 || format.fps <= 0.0) {
         return 0.0;
