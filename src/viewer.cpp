@@ -603,6 +603,26 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         }
     };
 
+    // Single funnel for every V4L2 failure: a lost stream must never exit the
+    // viewer, whether it surfaced in next_frame() or release().
+    auto on_stream_loss = [&]() {
+        if (state != StreamState::Playing) {
+            return;
+        }
+        std::fprintf(stderr, "capviewer: capture lost — waiting for card\n");
+        capture.stop();
+        audio.stop();
+        audio_start_failed = false;
+        have_frame = false;
+        state = StreamState::Waiting;
+        last_probe_time = 0.0;
+        hud_latencies.clear();
+        interval_latencies.clear();
+        hud_fps = 0.0;
+        hud_p50 = 0.0;
+        hud_p95 = 0.0;
+    };
+
     while (glfwWindowShouldClose(window) == GLFW_FALSE) {
         glfwPollEvents();
         handle_commands();
@@ -664,18 +684,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         if (state == StreamState::Playing &&
             ((!got_frame && !frame_err.empty()) ||
              now - last_frame_time >= kLossTimeout)) {
-            std::fprintf(stderr, "capviewer: capture lost — waiting for card\n");
-            capture.stop();
-            audio.stop();
-            audio_start_failed = false;
-            have_frame = false;
-            state = StreamState::Waiting;
-            last_probe_time = 0.0;
-            hud_latencies.clear();
-            interval_latencies.clear();
-            hud_fps = 0.0;
-            hud_p50 = 0.0;
-            hud_p95 = 0.0;
+            on_stream_loss();
         }
 
         if (state == StreamState::Waiting &&
@@ -734,8 +743,10 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             bridge.cursor_hidden = true;
         }
 
-        const bool ui_on = ui.settings_open || ui.hud_visible ||
-                           state == StreamState::Waiting;
+        // Never drive ImGui backends that failed to initialize.
+        const bool ui_on = bridge.imgui_ready &&
+                           (ui.settings_open || ui.hud_visible ||
+                            state == StreamState::Waiting);
         const bool key_redraw = bridge.redraw;
         bridge.redraw = false;
         const bool redraw =
@@ -808,7 +819,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
 
         if (got_frame && !capture.release(frame, frame_err)) {
             std::fprintf(stderr, "capviewer: %s\n", frame_err.c_str());
-            break;
+            on_stream_loss();
         }
         if (options.stats && now - interval_start >= 1.0) {
             const double span = now - interval_start;
