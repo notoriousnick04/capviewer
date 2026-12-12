@@ -14,6 +14,10 @@ struct ViewerOptions {
     double seconds = 0.0;  // >0 => auto-quit after this many seconds
 
     Settings settings;
+    // Original CLI format restrictions, reused when a reconnected card must be
+    // re-selected after re-enumeration.
+    FormatFilter filter;
+    int display_width = 1920;  // scoring reference for oversize modes
     // Empty means settings are memory-only (--no-config): the overlay can be
     // used, but Save reports that persistence is off.
     std::string config_path;

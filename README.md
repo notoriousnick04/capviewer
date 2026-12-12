@@ -12,6 +12,7 @@ Low-latency Linux capture-card viewer written in C++20.
 - **Retro settings overlay** (Dear ImGui, embedded Press Start 2P font): picture grading, theme, audio toggle, A/V offset, reset/save.
 - **Optional ALSA audio bridge**: capture-card audio to playback device, with tunable A/V offset and lock-free SPSC ring.
 - **Optional config persistence**: explicit save only; loads on startup unless `--no-config`.
+- **Automatic reconnect**: if the card disappears, the viewer shows a NO SIGNAL overlay and resumes when the same card returns — even if it re-enumerates to a different `/dev/videoN` or USB port.
 
 ## Requirements
 

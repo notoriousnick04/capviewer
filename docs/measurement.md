@@ -104,7 +104,10 @@ If added later, it should:
 - `general.allow_tearing = false` on this machine. The app requests async
   presentation but logs `no ack`; the compositor may add a frame. Any phone
   measurement before enabling it includes that extra frame.
-- The capture card occasionally re-enumerates (`/dev/videoN` changes). Re-run
-  `--list` after replugging; audio resolves by card name, video by autodetect.
+- The capture card occasionally re-enumerates (`/dev/videoN` changes) and may
+  come back on a USB2 port with a different format matrix. The viewer enters a
+  NO SIGNAL waiting state and reconnects automatically to the same card; audio
+  resolves by card name, video by autodetect with the presentable-only filter.
+  Re-run `--list` only if you need the current node names for `--device`.
 - 60 Hz display + 60 fps source means quantisation: ±1 frame is the resolution
   limit of any single measurement. Use many triggers and the median.

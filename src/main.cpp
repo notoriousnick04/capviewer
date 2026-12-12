@@ -237,6 +237,8 @@ int main(int argc, char** argv) {
     vo.stats = o.stats;
     vo.seconds = o.seconds;
     vo.settings = settings;
+    vo.filter = filter;
+    vo.display_width = kDisplayWidth;
     vo.config_path = config_path;
     return capviewer::run_viewer(sel, vo);
 }

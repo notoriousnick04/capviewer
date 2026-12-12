@@ -62,7 +62,12 @@ persistence — all without changing the video hot path or adding a frame.
 | Fallback device | USB2.0 HD UVC WebCam, 720p MJPG@30 / 640x480 YUYV@30 |
 
 Autodetect is verified on both the real card and the webcam, including the case
-where the card re-enumerates to a different `/dev/videoN`.
+where the card re-enumerates to a different `/dev/videoN`. If the card disappears
+during playback the viewer does not exit: it stops audio, shows a NO SIGNAL
+overlay, and reconnects to the same card (matched by V4L2 `card` + `driver`,
+never by device node) when it returns, re-running format selection so a card
+that comes back on a USB2 port with a worse format matrix falls back to its best
+presentable YUYV mode.
 
 ## Commands
 

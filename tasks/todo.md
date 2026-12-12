@@ -118,6 +118,11 @@ Ordered by dependency. Each task fits one focused session.
 - [x] `docs/measurement.md` written.
 - Verified: 6/6 ctest green, warning-free release build.
 
-## 13. Hotplug / reconnect  (removed)
+## 13. Hotplug / reconnect  (restored)
 
-- Removed: startup now requires an available capture device/format match; capture loss is fatal instead of auto-reconnecting. Manual F5/reconnect UI and NO SIGNAL waiting path were removed.
+- [x] Loss detection (V4L2 error or 2 s of silence) enters a NO SIGNAL waiting state instead of exiting.
+- [x] Re-probe once per second; match the original card by V4L2 `card` + `driver`, never by `/dev/videoN` or `bus_info`.
+- [x] On reconnect re-run format selection with the presentable-only filter and the original CLI overrides; rebuild texture/uniforms when the mode changes; restart audio.
+- [x] NO SIGNAL overlay drawn while waiting; Esc/F1/F2 still work; `--seconds` stays anchored to original start.
+- Verified: `test_hotplug` identity/selection tests green; full suite green; warning-free build.
+- Pending: real unplug/replug (including USB2 port) on the target machine.

@@ -17,6 +17,7 @@
 #include "audio.h"
 #include "capture.h"
 #include "config.h"
+#include "hotplug.h"
 #include "imgui.h"
 #include "imgui_impl_glfw.h"
 #include "imgui_impl_opengl3.h"
@@ -37,6 +38,13 @@ struct KeyBridge {
     bool cursor_hidden = false;
     GLFWcursor* empty_cursor = nullptr;
 };
+
+enum class StreamState { Playing, Waiting };
+
+// A normal frame gap is ~16 ms; 2 s is well beyond any hiccup. Re-probe once a
+// second so a replug is noticed promptly without spinning on V4L2 ioctls.
+constexpr double kLossTimeout = 2.0;
+constexpr double kProbeInterval = 1.0;
 
 bool map_key(int key, UiKey& out_key) {
     switch (key) {
@@ -485,8 +493,14 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     glBindVertexArray(vao);
 
     GLuint texture = 0;
-    const GLsizei tex_w = static_cast<GLsizei>(actual.width / 2);
-    const GLsizei tex_h = static_cast<GLsizei>(actual.height);
+    GLsizei tex_w = static_cast<GLsizei>(actual.width / 2);
+    GLsizei tex_h = static_cast<GLsizei>(actual.height);
+
+    const CardIdentity wanted = identity_of(*selection.device);
+    StreamState state = StreamState::Playing;
+    double last_frame_time = mono_now();
+    double last_probe_time = 0.0;
+    bool texture_needs_realloc = false;
 
     const double started = mono_now();
     long long presented = 0;
@@ -592,17 +606,26 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     while (glfwWindowShouldClose(window) == GLFW_FALSE) {
         glfwPollEvents();
         handle_commands();
-        sync_audio();
+        // Audio must not restart while the card is absent.
+        if (state == StreamState::Playing) {
+            sync_audio();
+        }
 
         Frame frame;
         std::string frame_err;
-        const bool got_frame = capture.next_frame(2, frame, frame_err);
+        const bool got_frame = state == StreamState::Playing
+                                   ? capture.next_frame(2, frame, frame_err)
+                                   : false;
         if (got_frame) {
-            const double latency = mono_now() - frame.timestamp;
+            const double frame_now = mono_now();
+            last_frame_time = frame_now;
+            const double latency = frame_now - frame.timestamp;
 
             glActiveTexture(GL_TEXTURE0);
-            if (texture == 0) {
-                glGenTextures(1, &texture);
+            if (texture == 0 || texture_needs_realloc) {
+                if (texture == 0) {
+                    glGenTextures(1, &texture);
+                }
                 glBindTexture(GL_TEXTURE_2D, texture);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
@@ -610,6 +633,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
                 glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tex_w, tex_h, 0, GL_RGBA,
                              GL_UNSIGNED_BYTE, frame.data);
+                texture_needs_realloc = false;
             } else {
                 glBindTexture(GL_TEXTURE_2D, texture);
                 glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tex_w, tex_h, GL_RGBA,
@@ -631,12 +655,69 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                 hud_latencies.clear();
                 hud_window_start = hud_now;
             }
-        } else if (!frame_err.empty()) {
-            std::fprintf(stderr, "capviewer: %s\n", frame_err.c_str());
-            break;
         }
 
         const double now = mono_now();
+
+        // A V4L2 error or a long silence means the card is gone. Keep the
+        // window alive and wait for it to come back instead of exiting.
+        if (state == StreamState::Playing &&
+            ((!got_frame && !frame_err.empty()) ||
+             now - last_frame_time >= kLossTimeout)) {
+            std::fprintf(stderr, "capviewer: capture lost — waiting for card\n");
+            capture.stop();
+            audio.stop();
+            audio_start_failed = false;
+            have_frame = false;
+            state = StreamState::Waiting;
+            last_probe_time = 0.0;
+            hud_latencies.clear();
+            interval_latencies.clear();
+            hud_fps = 0.0;
+            hud_p50 = 0.0;
+            hud_p95 = 0.0;
+        }
+
+        if (state == StreamState::Waiting &&
+            now - last_probe_time >= kProbeInterval) {
+            last_probe_time = now;
+            const ProbeResult probe = probe_devices();
+            const DeviceInfo* match = find_matching(probe.devices, wanted);
+            if (match != nullptr) {
+                // Selection holds a pointer into this vector, so keep it alive
+                // until the CaptureConfig has copied everything it needs.
+                std::vector<DeviceInfo> candidates{*match};
+                keep_presentable_formats(candidates);
+                const Selection re =
+                    select_device(candidates, options.filter, options.display_width);
+                if (re.device != nullptr) {
+                    const FormatCandidate& cf = re.device->formats[re.format_index];
+                    const CaptureConfig cfg{match->path, cf.fourcc, cf.width, cf.height,
+                                            cf.fps};
+                    if (!capture.open(cfg, frame_err) || !capture.start(frame_err)) {
+                        std::fprintf(stderr, "capviewer: reconnect failed: %s\n",
+                                     frame_err.c_str());
+                        capture.stop();
+                    } else {
+                        glUseProgram(program);
+                        glUniform1i(u_width, static_cast<GLint>(actual.width));
+                        glUniform1i(u_height, static_cast<GLint>(actual.height));
+                        glUniform1i(u_full_range, options.full_range ? 1 : 0);
+                        glUniform1i(u_uyvy, actual.fourcc == "UYVY" ? 1 : 0);
+                        tex_w = static_cast<GLsizei>(actual.width / 2);
+                        tex_h = static_cast<GLsizei>(actual.height);
+                        texture_needs_realloc = true;
+                        state = StreamState::Playing;
+                        last_frame_time = now;
+                        set_status("CARD RECONNECTED");
+                        std::printf("reconnected %s \"%s\" %s %ux%u @%.1f\n",
+                                    actual.device.c_str(), match->card.c_str(),
+                                    actual.fourcc.c_str(), actual.width, actual.height,
+                                    actual.fps);
+                    }
+                }
+            }
+        }
         if (ui.settings_open) {
             bridge.last_mouse_activity = now;
             if (bridge.cursor_hidden) {
@@ -653,7 +734,8 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             bridge.cursor_hidden = true;
         }
 
-        const bool ui_on = ui.settings_open || ui.hud_visible;
+        const bool ui_on = ui.settings_open || ui.hud_visible ||
+                           state == StreamState::Waiting;
         const bool key_redraw = bridge.redraw;
         bridge.redraw = false;
         const bool redraw =
@@ -712,6 +794,9 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                 ImGui_ImplGlfw_NewFrame();
                 ImGui::NewFrame();
                 ui_draw(ui, stats, now);
+                if (state == StreamState::Waiting) {
+                    ui_draw_no_signal(ui, now);
+                }
                 ImGui::Render();
                 glViewport(0, 0, fb_w, fb_h);
                 ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
