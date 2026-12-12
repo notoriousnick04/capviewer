@@ -188,6 +188,11 @@ int main(int argc, char** argv) {
     // autodetect never selects a mode the viewer would immediately reject.
     if (o.frames == 0) {
         capviewer::keep_presentable_formats(candidates);
+        // On a USB2 link uncompressed 1080p60 cannot fit; prefer a mode the
+        // link can carry instead of starting at the top and dropping frames.
+        for (capviewer::DeviceInfo& d : candidates) {
+            capviewer::prefer_link_fitting_formats(d);
+        }
     }
 
     const capviewer::FormatFilter filter{o.fourcc, o.width, o.height, o.fps};

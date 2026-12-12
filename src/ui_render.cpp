@@ -370,7 +370,7 @@ void draw_settings(const UiState& state, const HudStats& stats, double now) {
     ImGui::End();
 }
 
-void draw_no_signal(const UiState& state, double now) {
+void draw_no_signal(const UiState& state, double now, const std::string& detail) {
     const Palette& p = palette_for(state.settings.theme);
     constexpr float kWidth = 420.0f;
     constexpr float kHeight = 132.0f;
@@ -400,8 +400,7 @@ void draw_no_signal(const UiState& state, double now) {
     ImGui::PopFont();
 
     ImGui::PushFont(g_font, 16.0f);
-    draw_text(draw, ImVec2(min.x + 24.0f, min.y + 74.0f), p.text,
-              "WAITING FOR CAPTURE CARD");
+    draw_text(draw, ImVec2(min.x + 24.0f, min.y + 74.0f), p.text, detail);
     if (std::fmod(now, 1.0) < 0.5) {
         draw->AddRectFilled(ImVec2(max.x - 28.0f, min.y + 28.0f),
                             ImVec2(max.x - 20.0f, min.y + 36.0f), p.accent);
@@ -473,11 +472,11 @@ void ui_draw(UiState& state, const HudStats& stats, double now) {
     }
 }
 
-void ui_draw_no_signal(const UiState& state, double now) {
+void ui_draw_no_signal(const UiState& state, double now, const std::string& detail) {
     if (g_font == nullptr) {
         return;
     }
-    draw_no_signal(state, now);
+    draw_no_signal(state, now, detail);
 }
 
 }  // namespace capviewer

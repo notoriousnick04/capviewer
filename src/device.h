@@ -28,6 +28,18 @@ ProbeResult probe_devices();
 // Returns 0 when unknown. 480 means USB2, which cannot carry 1080p60 YUYV.
 int usb_speed_mbps(const std::string& speed);
 
+// Estimated uncompressed bitrate of a mode in Mbit/s (conservative 2 bytes
+// per pixel for every format).
+double estimated_mbps(const FormatCandidate& format);
+
+// Whether the mode is expected to fit the USB link. Unknown speed => true,
+// so a missing sysfs value never excludes a mode.
+bool fits_link(const FormatCandidate& format, const std::string& usb_speed);
+
+// Keep only modes that fit the link, unless none do, in which case the
+// smallest-bitrate mode is kept so there is still something to try.
+void prefer_link_fitting_formats(DeviceInfo& device);
+
 // Manual overrides. Empty/zero fields mean "no restriction".
 struct FormatFilter {
     std::string fourcc;

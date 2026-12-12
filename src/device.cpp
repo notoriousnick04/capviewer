@@ -175,6 +175,48 @@ int usb_speed_mbps(const std::string& speed) {
     return static_cast<int>(value);
 }
 
+double estimated_mbps(const FormatCandidate& format) {
+    if (format.width == 0 || format.height == 0 || format.fps <= 0.0) {
+        return 0.0;
+    }
+    // YUYV/UYVY and most RGB formats are >= 2 bytes per pixel; assuming 2 is
+    // conservative for bandwidth decisions.
+    const double bytes_per_frame =
+        2.0 * static_cast<double>(format.width) * static_cast<double>(format.height);
+    return bytes_per_frame * format.fps * 8.0 / 1e6;
+}
+
+bool fits_link(const FormatCandidate& format, const std::string& usb_speed) {
+    const int link = usb_speed_mbps(usb_speed);
+    if (link <= 0) {
+        return true;  // unknown link: never exclude
+    }
+    const double needed = estimated_mbps(format);
+    // Keep 20% headroom for USB/UVC protocol overhead.
+    return needed <= 0.8 * static_cast<double>(link);
+}
+
+void prefer_link_fitting_formats(DeviceInfo& device) {
+    if (device.formats.empty()) {
+        return;
+    }
+    std::vector<FormatCandidate> fitting;
+    const FormatCandidate* smallest = &device.formats[0];
+    for (const FormatCandidate& f : device.formats) {
+        if (fits_link(f, device.usb_speed)) {
+            fitting.push_back(f);
+        }
+        if (estimated_mbps(f) < estimated_mbps(*smallest)) {
+            smallest = &f;
+        }
+    }
+    if (!fitting.empty()) {
+        device.formats = std::move(fitting);
+    } else {
+        device.formats = {*smallest};
+    }
+}
+
 ProbeResult probe_devices() {
     ProbeResult result;
 

@@ -515,6 +515,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     std::size_t expected_bytes =
         static_cast<std::size_t>(actual.width) * actual.height * 2;
     unsigned long long incomplete_frames = 0;
+    std::string current_usb_speed = selection.device->usb_speed;
 
     const double started = mono_now();
     long long presented = 0;
@@ -655,6 +656,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         tex_h = static_cast<GLsizei>(actual.height);
         texture_needs_realloc = true;
         expected_bytes = static_cast<std::size_t>(actual.width) * actual.height * 2;
+        current_usb_speed = match.usb_speed;
         stream_health.reset(mono_now());
         last_frame_time = mono_now();
         return true;
@@ -750,6 +752,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                 // until the CaptureConfig has copied everything it needs.
                 std::vector<DeviceInfo> candidates{*match};
                 keep_presentable_formats(candidates);
+                prefer_link_fitting_formats(candidates[0]);
                 const Selection re =
                     select_device(candidates, options.filter, options.display_width);
                 if (re.device != nullptr) {
@@ -781,10 +784,21 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             bridge.cursor_hidden = true;
         }
 
+        // Explain a picture-less screen instead of showing plain black: either
+        // the card is gone or it delivers frames the link cannot carry.
+        const bool no_picture = !have_frame && incomplete_frames > 0;
+        const bool show_waiting = state == StreamState::Waiting || no_picture;
+        std::string wait_detail = "WAITING FOR CAPTURE CARD";
+        if (no_picture) {
+            wait_detail = "USB LINK TOO SLOW";
+        }
+        if (!current_usb_speed.empty()) {
+            wait_detail += "  USB " + current_usb_speed + " MBIT/S";
+        }
+
         // Never drive ImGui backends that failed to initialize.
         const bool ui_on = bridge.imgui_ready &&
-                           (ui.settings_open || ui.hud_visible ||
-                            state == StreamState::Waiting);
+                           (ui.settings_open || ui.hud_visible || show_waiting);
         const bool key_redraw = bridge.redraw;
         bridge.redraw = false;
         const bool redraw =
@@ -843,8 +857,8 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                 ImGui_ImplGlfw_NewFrame();
                 ImGui::NewFrame();
                 ui_draw(ui, stats, now);
-                if (state == StreamState::Waiting) {
-                    ui_draw_no_signal(ui, now);
+                if (show_waiting) {
+                    ui_draw_no_signal(ui, now, wait_detail);
                 }
                 ImGui::Render();
                 glViewport(0, 0, fb_w, fb_h);
@@ -881,6 +895,7 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                            c.height == actual.height &&
                            std::fabs(c.fps - actual.fps) < 0.5;
                 });
+                prefer_link_fitting_formats(candidates[0]);
                 const Selection re =
                     select_device(candidates, options.filter, options.display_width);
                 if (re.device != nullptr) {

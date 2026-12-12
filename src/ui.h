@@ -77,9 +77,10 @@ UiCommand ui_handle_key(UiState& state, UiKey key, UiEvent event);
 // message timeout and the blinking cursor.
 void ui_draw(UiState& state, const HudStats& stats, double now);
 
-// Draw the WAITING state when the capture card is gone. Independent of HUD
-// and settings visibility; call between NewFrame() and Render().
-void ui_draw_no_signal(const UiState& state, double now);
+// Draw the WAITING state when the capture card is gone or cannot deliver.
+// `detail` is the second line (e.g. "WAITING FOR CAPTURE CARD"). Independent of
+// HUD and settings visibility; call between NewFrame() and Render().
+void ui_draw_no_signal(const UiState& state, double now, const std::string& detail);
 
 // Pure helpers (unit-tested without a display).
 void ui_select(UiState& state, int delta);
