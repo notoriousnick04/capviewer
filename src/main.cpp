@@ -31,7 +31,10 @@ bool presentable(const capviewer::FormatCandidate& f) {
 
 void print_list(const std::vector<capviewer::DeviceInfo>& devices) {
     for (const capviewer::DeviceInfo& d : devices) {
-        std::printf("%s  %s [%s]\n", d.path.c_str(), d.card.c_str(), d.driver.c_str());
+        const std::string speed_note =
+            d.usb_speed.empty() ? std::string() : "  usb " + d.usb_speed + " Mbit/s";
+        std::printf("%s  %s [%s]%s\n", d.path.c_str(), d.card.c_str(), d.driver.c_str(),
+                    speed_note.c_str());
 
         // Mark the best mode the viewer can actually present, so --list agrees
         // with what autodetect selects for normal playback.

@@ -28,6 +28,11 @@ target_link_libraries(test_hotplug PRIVATE capviewer_core)
 target_compile_options(test_hotplug PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME hotplug COMMAND test_hotplug)
 
+add_executable(test_stream_health test_stream_health.cpp)
+target_link_libraries(test_stream_health PRIVATE capviewer_core)
+target_compile_options(test_stream_health PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME stream_health COMMAND test_stream_health)
+
 add_executable(test_config test_config.cpp)
 target_link_libraries(test_config PRIVATE capviewer_core)
 target_compile_options(test_config PRIVATE -Wall -Wextra -Wpedantic)

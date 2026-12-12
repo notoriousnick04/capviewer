@@ -9,6 +9,8 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <optional>
 #include <string>
 #include <utility>
@@ -18,6 +20,23 @@
 
 namespace capviewer {
 namespace {
+
+// USB link speed in Mbit/s from sysfs. 480 means USB2, which cannot carry
+// 1080p60 uncompressed video no matter what the device advertises.
+std::string usb_speed_for(const std::string& video_node) {
+    std::error_code ec;
+    const std::filesystem::path node =
+        std::filesystem::path("/sys/class/video4linux") /
+        std::filesystem::path(video_node).filename();
+    const std::filesystem::path iface = std::filesystem::canonical(node / "device", ec);
+    if (ec) {
+        return {};
+    }
+    std::ifstream in(iface.parent_path() / "speed");
+    std::string speed;
+    std::getline(in, speed);
+    return speed;
+}
 
 double interval_to_fps(const v4l2_fract& interval) {
     if (interval.numerator == 0) {
@@ -57,6 +76,7 @@ std::optional<DeviceInfo> probe_one(const std::string& path) {
     info.path = path;
     info.card = fixed_string(reinterpret_cast<const char*>(cap.card), sizeof(cap.card));
     info.driver = fixed_string(reinterpret_cast<const char*>(cap.driver), sizeof(cap.driver));
+    info.usb_speed = usb_speed_for(path);
 
     for (std::uint32_t fi = 0;; ++fi) {
         v4l2_fmtdesc fmt{};

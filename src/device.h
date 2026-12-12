@@ -9,9 +9,10 @@
 namespace capviewer {
 
 struct DeviceInfo {
-    std::string path;    // /dev/videoN
-    std::string card;    // human name from the driver
-    std::string driver;  // uvcvideo, ...
+    std::string path;       // /dev/videoN
+    std::string card;       // human name from the driver
+    std::string driver;     // uvcvideo, ...
+    std::string usb_speed;  // "480" (USB2), "5000"/"10000" (USB3), may be empty
     std::vector<FormatCandidate> formats;
 };
 

@@ -124,5 +124,7 @@ Ordered by dependency. Each task fits one focused session.
 - [x] Re-probe once per second; match the original card by V4L2 `card` + `driver`, never by `/dev/videoN` or `bus_info`.
 - [x] On reconnect re-run format selection with the presentable-only filter and the original CLI overrides; rebuild texture/uniforms when the mode changes; restart audio.
 - [x] NO SIGNAL overlay drawn while waiting; Esc/F1/F2 still work; `--seconds` stays anchored to original start.
-- Verified: `test_hotplug` identity/selection tests green; full suite green; warning-free build.
+- [x] Incomplete (short) UVC frames are dropped instead of displayed, and a sustained run of them steps down to the next-best presentable mode (`stream_health.h`, unit-tested) so a card that returns on USB2 cannot show torn frames forever.
+- [x] USB link speed is shown in `--list`, the source line, and reconnect diagnostics (`480` = USB2 cannot carry 1080p60 uncompressed).
+- Verified: `test_hotplug` and `test_stream_health` green; full suite green; warning-free build; live 5 s run at 1080p60, p95 16.10 ms.
 - Pending: real unplug/replug (including USB2 port) on the target machine.

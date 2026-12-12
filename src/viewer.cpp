@@ -23,6 +23,7 @@
 #include "imgui_impl_opengl3.h"
 #include "settings.h"
 #include "stats.h"
+#include "stream_health.h"
 #include "tearing-control-v1-client-protocol.h"
 #include "ui.h"
 
@@ -433,8 +434,12 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
 
     TearingState tearing_state;
     const bool tearing = request_tearing(window, tearing_state);
-    std::printf("source: %s %ux%u %s @%.1f\n", actual.device.c_str(), actual.width,
-                actual.height, actual.fourcc.c_str(), actual.fps);
+    std::string speed_note;
+    if (!selection.device->usb_speed.empty()) {
+        speed_note = "  usb " + selection.device->usb_speed + " Mbit/s";
+    }
+    std::printf("source: %s %ux%u %s @%.1f%s\n", actual.device.c_str(), actual.width,
+                actual.height, actual.fourcc.c_str(), actual.fps, speed_note.c_str());
     std::printf("display: %s, tearing: %s\n",
                 glfwGetPlatform() == GLFW_PLATFORM_WAYLAND ? "wayland" : "other",
                 tearing ? "async requested (no ack; needs allow_tearing = true)"
@@ -501,6 +506,15 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
     double last_frame_time = mono_now();
     double last_probe_time = 0.0;
     bool texture_needs_realloc = false;
+
+    // A UVC device can deliver short frames when the USB link cannot carry the
+    // negotiated mode. Short frames are dropped, and a sustained run of them
+    // steps down to a cheaper mode instead of showing garbage forever.
+    StreamHealth stream_health;
+    stream_health.reset(last_frame_time);
+    std::size_t expected_bytes =
+        static_cast<std::size_t>(actual.width) * actual.height * 2;
+    unsigned long long incomplete_frames = 0;
 
     const double started = mono_now();
     long long presented = 0;
@@ -623,6 +637,29 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         hud_p95 = 0.0;
     };
 
+    // (Re)open the given mode and refresh everything that depends on it.
+    auto reopen = [&](const DeviceInfo& match, const FormatCandidate& cf) -> bool {
+        const CaptureConfig cfg{match.path, cf.fourcc, cf.width, cf.height, cf.fps};
+        std::string reopen_err;
+        if (!capture.open(cfg, reopen_err) || !capture.start(reopen_err)) {
+            std::fprintf(stderr, "capviewer: %s\n", reopen_err.c_str());
+            capture.stop();
+            return false;
+        }
+        glUseProgram(program);
+        glUniform1i(u_width, static_cast<GLint>(actual.width));
+        glUniform1i(u_height, static_cast<GLint>(actual.height));
+        glUniform1i(u_full_range, options.full_range ? 1 : 0);
+        glUniform1i(u_uyvy, actual.fourcc == "UYVY" ? 1 : 0);
+        tex_w = static_cast<GLsizei>(actual.width / 2);
+        tex_h = static_cast<GLsizei>(actual.height);
+        texture_needs_realloc = true;
+        expected_bytes = static_cast<std::size_t>(actual.width) * actual.height * 2;
+        stream_health.reset(mono_now());
+        last_frame_time = mono_now();
+        return true;
+    };
+
     while (glfwWindowShouldClose(window) == GLFW_FALSE) {
         glfwPollEvents();
         handle_commands();
@@ -636,44 +673,60 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         const bool got_frame = state == StreamState::Playing
                                    ? capture.next_frame(2, frame, frame_err)
                                    : false;
+        bool request_step_down = false;
         if (got_frame) {
             const double frame_now = mono_now();
             last_frame_time = frame_now;
-            const double latency = frame_now - frame.timestamp;
+            // A short frame means the device could not transfer the whole
+            // image; uploading it would show a torn, partially stale picture.
+            const bool complete = frame.bytes >= expected_bytes;
+            request_step_down = stream_health.add(complete, frame_now);
 
-            glActiveTexture(GL_TEXTURE0);
-            if (texture == 0 || texture_needs_realloc) {
-                if (texture == 0) {
-                    glGenTextures(1, &texture);
+            if (complete) {
+                const double latency = frame_now - frame.timestamp;
+
+                glActiveTexture(GL_TEXTURE0);
+                if (texture == 0 || texture_needs_realloc) {
+                    if (texture == 0) {
+                        glGenTextures(1, &texture);
+                    }
+                    glBindTexture(GL_TEXTURE_2D, texture);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+                    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+                    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tex_w, tex_h, 0, GL_RGBA,
+                                 GL_UNSIGNED_BYTE, frame.data);
+                    texture_needs_realloc = false;
+                } else {
+                    glBindTexture(GL_TEXTURE_2D, texture);
+                    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tex_w, tex_h, GL_RGBA,
+                                    GL_UNSIGNED_BYTE, frame.data);
                 }
-                glBindTexture(GL_TEXTURE_2D, texture);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, tex_w, tex_h, 0, GL_RGBA,
-                             GL_UNSIGNED_BYTE, frame.data);
-                texture_needs_realloc = false;
+                have_frame = true;
+
+                ++presented;
+                latencies.add(latency);
+                interval_latencies.push_back(latency);
+
+                hud_latencies.push_back(latency);
+                const double hud_now = mono_now();
+                if (hud_now - hud_window_start >= 0.5) {
+                    const double span = hud_now - hud_window_start;
+                    hud_fps = static_cast<double>(hud_latencies.size()) / span;
+                    hud_p50 = percentile(hud_latencies, 0.50) * 1000.0;
+                    hud_p95 = percentile(hud_latencies, 0.95) * 1000.0;
+                    hud_latencies.clear();
+                    hud_window_start = hud_now;
+                }
             } else {
-                glBindTexture(GL_TEXTURE_2D, texture);
-                glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, tex_w, tex_h, GL_RGBA,
-                                GL_UNSIGNED_BYTE, frame.data);
-            }
-            have_frame = true;
-
-            ++presented;
-            latencies.add(latency);
-            interval_latencies.push_back(latency);
-
-            hud_latencies.push_back(latency);
-            const double hud_now = mono_now();
-            if (hud_now - hud_window_start >= 0.5) {
-                const double span = hud_now - hud_window_start;
-                hud_fps = static_cast<double>(hud_latencies.size()) / span;
-                hud_p50 = percentile(hud_latencies, 0.50) * 1000.0;
-                hud_p95 = percentile(hud_latencies, 0.95) * 1000.0;
-                hud_latencies.clear();
-                hud_window_start = hud_now;
+                ++incomplete_frames;
+                if (incomplete_frames == 1 || incomplete_frames % 120 == 0) {
+                    std::fprintf(stderr,
+                                 "capviewer: incomplete frame (%zu of %zu bytes), "
+                                 "dropped\n",
+                                 frame.bytes, expected_bytes);
+                }
             }
         }
 
@@ -701,23 +754,8 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
                     select_device(candidates, options.filter, options.display_width);
                 if (re.device != nullptr) {
                     const FormatCandidate& cf = re.device->formats[re.format_index];
-                    const CaptureConfig cfg{match->path, cf.fourcc, cf.width, cf.height,
-                                            cf.fps};
-                    if (!capture.open(cfg, frame_err) || !capture.start(frame_err)) {
-                        std::fprintf(stderr, "capviewer: reconnect failed: %s\n",
-                                     frame_err.c_str());
-                        capture.stop();
-                    } else {
-                        glUseProgram(program);
-                        glUniform1i(u_width, static_cast<GLint>(actual.width));
-                        glUniform1i(u_height, static_cast<GLint>(actual.height));
-                        glUniform1i(u_full_range, options.full_range ? 1 : 0);
-                        glUniform1i(u_uyvy, actual.fourcc == "UYVY" ? 1 : 0);
-                        tex_w = static_cast<GLsizei>(actual.width / 2);
-                        tex_h = static_cast<GLsizei>(actual.height);
-                        texture_needs_realloc = true;
+                    if (reopen(*match, cf)) {
                         state = StreamState::Playing;
-                        last_frame_time = now;
                         set_status("CARD RECONNECTED");
                         std::printf("reconnected %s \"%s\" %s %ux%u @%.1f\n",
                                     actual.device.c_str(), match->card.c_str(),
@@ -820,6 +858,42 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
         if (got_frame && !capture.release(frame, frame_err)) {
             std::fprintf(stderr, "capviewer: %s\n", frame_err.c_str());
             on_stream_loss();
+        }
+
+        // The link cannot carry the current mode: try the next best one.
+        if (request_step_down && state == StreamState::Playing) {
+            const ProbeResult probe = probe_devices();
+            const DeviceInfo* match = find_matching(probe.devices, wanted);
+            if (match != nullptr) {
+                std::vector<DeviceInfo> candidates{*match};
+                keep_presentable_formats(candidates);
+                std::erase_if(candidates[0].formats, [&](const FormatCandidate& c) {
+                    return c.fourcc == actual.fourcc && c.width == actual.width &&
+                           c.height == actual.height &&
+                           std::fabs(c.fps - actual.fps) < 0.5;
+                });
+                const Selection re =
+                    select_device(candidates, options.filter, options.display_width);
+                if (re.device != nullptr) {
+                    const FormatCandidate& cf = re.device->formats[re.format_index];
+                    std::fprintf(stderr,
+                                 "capviewer: stream unhealthy (%llu incomplete frames); "
+                                 "stepping down to %s %ux%u @%.1f\n",
+                                 incomplete_frames, cf.fourcc.c_str(), cf.width, cf.height,
+                                 cf.fps);
+                    capture.stop();
+                    audio.stop();
+                    if (reopen(*match, cf)) {
+                        set_status("MODE DOWN");
+                    } else {
+                        state = StreamState::Waiting;
+                        last_probe_time = 0.0;
+                    }
+                } else {
+                    std::fprintf(stderr,
+                                 "capviewer: stream unhealthy and no lower mode left\n");
+                }
+            }
         }
         if (options.stats && now - interval_start >= 1.0) {
             const double span = now - interval_start;
