@@ -515,6 +515,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                                              : StreamState::Waiting;
     double last_frame_time = mono_now();
     double retry_at = state == StreamState::Waiting ? mono_now() + kRetryDelay : 0.0;
+    bool no_matching_format = false;
     bool texture_needs_realloc = false;
 
     // A UVC device can deliver short frames when the USB link cannot carry the
@@ -644,6 +645,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         have_frame = false;
         state = StreamState::Waiting;
         retry_at = mono_now() + kRetryDelay;
+        no_matching_format = false;
         hud_latencies.clear();
         interval_latencies.clear();
         hud_fps = 0.0;
@@ -790,6 +792,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 if (reopen(*re.device, cf)) {
                     wanted = identity_of(*re.device);
                     state = StreamState::Playing;
+                    no_matching_format = false;
                     set_status("CARD RECONNECTED");
                     std::printf("reconnected %s \"%s\" %s %ux%u @%.1f\n",
                                 actual.device.c_str(), re.device->card.c_str(),
@@ -800,6 +803,9 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
             }
             if (!connected) {
                 retry_at = now + kRetryDelay;
+                // A card is there but nothing in it can be presented: say so
+                // instead of counting down forever with no explanation.
+                no_matching_format = re.device == nullptr && !pool.empty();
             }
         }
         if (ui.settings_open) {
@@ -824,8 +830,8 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         const bool show_waiting = state == StreamState::Waiting || no_picture;
         std::string wait_detail;
         if (state == StreamState::Waiting) {
-            wait_detail = "RETRYING IN " +
-                          std::to_string(retry_seconds_left(now, retry_at)) + "S";
+            wait_detail =
+                retry_detail(no_matching_format, retry_seconds_left(now, retry_at));
         } else {
             wait_detail = "USB LINK TOO SLOW";
         }
