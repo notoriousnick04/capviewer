@@ -38,6 +38,11 @@ target_link_libraries(test_retry_countdown PRIVATE capviewer_core)
 target_compile_options(test_retry_countdown PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME retry_countdown COMMAND test_retry_countdown)
 
+add_executable(test_stream_recovery test_stream_recovery.cpp)
+target_link_libraries(test_stream_recovery PRIVATE capviewer_core)
+target_compile_options(test_stream_recovery PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME stream_recovery COMMAND test_stream_recovery)
+
 add_executable(test_config test_config.cpp)
 target_link_libraries(test_config PRIVATE capviewer_core)
 target_compile_options(test_config PRIVATE -Wall -Wextra -Wpedantic)

@@ -25,6 +25,7 @@
 #include "settings.h"
 #include "stats.h"
 #include "stream_health.h"
+#include "stream_recovery.h"
 #include "tearing-control-v1-client-protocol.h"
 #include "ui.h"
 
@@ -516,6 +517,9 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
     double last_frame_time = mono_now();
     double retry_at = state == StreamState::Waiting ? mono_now() + kRetryDelay : 0.0;
     bool no_matching_format = false;
+    RecoveryBackoff recovery;
+    double next_recovery_at = 0.0;
+    bool recovery_pending = false;
     bool texture_needs_realloc = false;
 
     // A UVC device can deliver short frames when the USB link cannot carry the
@@ -721,6 +725,9 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                                     GL_UNSIGNED_BYTE, frame.data);
                 }
                 have_frame = true;
+                recovery.reset();
+                next_recovery_at = 0.0;
+                recovery_pending = false;
 
                 ++presented;
                 latencies.add(latency);
@@ -917,19 +924,16 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
             on_stream_loss();
         }
 
-        // The link cannot carry the current mode: try the next best one. On a
-        // USB3 link short frames are a transient/driver issue, not bandwidth,
-        // so lowering the mode would not help and only costs quality.
+        // The stream stayed unhealthy for a whole window. On USB2 the link
+        // cannot carry the mode, so try the next best one. On a faster link
+        // the mode fits and the capture session itself is wedged, so reopen
+        // it the way restarting the app does, backing off between attempts.
         if (request_step_down && state == StreamState::Playing) {
             const ProbeResult probe = probe_devices();
             const DeviceInfo* match = find_matching(probe.devices, wanted);
             const int link_mbps = match != nullptr ? usb_speed_mbps(match->usb_speed) : 0;
-            if (match != nullptr && link_mbps > 480) {
-                std::fprintf(stderr,
-                             "capviewer: incomplete frames on a %d Mbit/s link; keeping "
-                             "%s %ux%u @%.1f\n",
-                             link_mbps, actual.fourcc.c_str(), actual.width, actual.height,
-                             actual.fps);
+            if (match != nullptr && recovery_action(link_mbps) == RecoveryAction::Reopen) {
+                recovery_pending = true;
             } else if (match != nullptr) {
                 std::vector<DeviceInfo> candidates{*match};
                 keep_presentable_formats(candidates);
@@ -959,6 +963,36 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 } else {
                     std::fprintf(stderr,
                                  "capviewer: stream unhealthy and no lower mode left\n");
+                }
+            }
+        }
+
+        // A wedged session: close and reopen the same mode, with a growing
+        // delay, until frames are whole again.
+        if (recovery_pending && state == StreamState::Playing &&
+            now >= next_recovery_at) {
+            const ProbeResult probe = probe_devices();
+            const DeviceInfo* match = find_matching(probe.devices, wanted);
+            if (match == nullptr) {
+                recovery_pending = false;  // the waiting path takes over
+            } else {
+                const FormatCandidate same{actual.fourcc, actual.width, actual.height,
+                                           actual.fps};
+                std::fprintf(stderr,
+                             "capviewer: stream stuck (%llu incomplete frames); reopening "
+                             "%s %ux%u @%.1f\n",
+                             incomplete_frames, same.fourcc.c_str(), same.width,
+                             same.height, same.fps);
+                recovery_pending = false;
+                capture.stop();
+                audio.stop();
+                if (reopen(*match, same)) {
+                    next_recovery_at = mono_now() + recovery.fail();
+                } else {
+                    state = StreamState::Waiting;
+                    retry_at = mono_now() + kRetryDelay;
+                    recovery.reset();
+                    next_recovery_at = 0.0;
                 }
             }
         }
