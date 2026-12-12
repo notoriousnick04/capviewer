@@ -37,6 +37,7 @@ void test_parse_and_clamp() {
         "audio_offset_ms = 999\n"
         "audio_capture = hw:3,0\n"
         "audio_playback = pulse\n"
+        "preferred_card = USB3 Video\n"
         "unknown_future_key = whatever\n";
 
     CHECK(capviewer::parse_settings(text, s, err));
@@ -50,6 +51,7 @@ void test_parse_and_clamp() {
     CHECK(s.audio_offset_ms == 250);             // clamped
     CHECK(s.audio_capture == "hw:3,0");
     CHECK(s.audio_playback == "pulse");
+    CHECK(s.preferred_card == "USB3 Video");
 }
 
 void test_bad_input() {
@@ -80,10 +82,12 @@ void test_roundtrip() {
     in.audio_offset_ms = 85;
     in.audio_capture = "hw:1,0";
     in.audio_playback = "default";
+    in.preferred_card = "USB3 Video: USB3 Video";
 
     const std::string text = capviewer::serialize_settings(in);
     CHECK(text.find("saturation = 0.8500") != std::string::npos);
     CHECK(text.find("audio_offset_ms = 85") != std::string::npos);
+    CHECK(text.find("preferred_card = USB3 Video: USB3 Video") != std::string::npos);
 
     capviewer::Settings out;
     std::string err;
@@ -93,6 +97,7 @@ void test_roundtrip() {
     CHECK(out.audio_offset_ms == in.audio_offset_ms);
     CHECK(out.audio_capture == in.audio_capture);
     CHECK(out.audio_playback == in.audio_playback);
+    CHECK(out.preferred_card == in.preferred_card);
     CHECK(out.gamma > 1.449f && out.gamma < 1.451f);
 }
 

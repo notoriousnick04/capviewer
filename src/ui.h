@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+#include <vector>
 
 #include "settings.h"
 
@@ -21,7 +22,7 @@ enum class UiKey {
 
 enum class UiEvent { Press, Repeat, Release };
 
-enum class UiCommand { None, Save, SaveAndClose, Quit };
+enum class UiCommand { None, Save, SaveAndClose, Quit, PickerConfirm };
 
 struct HudStats {
     double fps = 0.0;
@@ -44,6 +45,11 @@ struct UiState {
     int selected = 0;
     bool dirty = false;
 
+    // Device picker, shown while waiting with no remembered card.
+    bool device_picker = false;
+    int picker_selected = 0;
+    int picker_count = 0;
+
     // Transient feedback ("SAVED", "AUDIO ..."), shown until `status_until`
     // on the same monotonic clock as the caller.
     std::string status;
@@ -59,6 +65,7 @@ enum class UiRow {
     Gamma,
     AudioEnabled,
     AvOffset,
+    ForgetCard,
     ResetDefaults,
     SaveClose,
     Count,
@@ -82,8 +89,15 @@ void ui_draw(UiState& state, const HudStats& stats, double now);
 // HUD and settings visibility; call between NewFrame() and Render().
 void ui_draw_no_signal(const UiState& state, double now, const std::string& detail);
 
+// Draw the first-run device picker. `devices` are preformatted lines, one per
+// capture device; `state.picker_selected` is highlighted. Call between
+// NewFrame() and Render().
+void ui_draw_device_picker(const UiState& state, double now,
+                           const std::vector<std::string>& devices);
+
 // Pure helpers (unit-tested without a display).
 void ui_select(UiState& state, int delta);
+void ui_picker_select(UiState& state, int delta);
 void ui_adjust(UiState& state, int delta);
 void ui_reset_row(UiState& state);
 void ui_reset_all(UiState& state);

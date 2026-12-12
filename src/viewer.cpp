@@ -365,6 +365,20 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         return 1;
     }
 
+    // A remembered card wins over whatever autodetect picked: never open the
+    // webcam while waiting for the capture card.
+    std::string card_filter = options.card_filter;
+    const bool cli_card = !options.card_filter.empty();
+    if (selection != nullptr && !card_filter.empty() &&
+        !matches_card_name(selection->device->card, card_filter)) {
+        selection = nullptr;
+    }
+    // First run: nothing remembered and no explicit node. Let the user choose
+    // from the picker instead of auto-selecting a device.
+    if (card_filter.empty() && options.device_path.empty()) {
+        selection = nullptr;
+    }
+
     Capture capture;
     std::string err;
     if (selection != nullptr) {
@@ -515,8 +529,11 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
     StreamState state = selection != nullptr ? StreamState::Playing
                                              : StreamState::Waiting;
     double last_frame_time = mono_now();
-    double retry_at = state == StreamState::Waiting ? mono_now() + kRetryDelay : 0.0;
+    double retry_at = state == StreamState::Waiting
+                          ? mono_now() + (card_filter.empty() ? 0.0 : kRetryDelay)
+                          : 0.0;
     bool no_matching_format = false;
+    std::vector<DeviceInfo> picker_devices;
     RecoveryBackoff recovery;
     double next_recovery_at = 0.0;
     bool recovery_pending = false;
@@ -617,6 +634,30 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
             glfwSetWindowShouldClose(window, GLFW_TRUE);
             return;
         }
+        if (command == UiCommand::PickerConfirm) {
+            if (ui.picker_selected >= 0 &&
+                ui.picker_selected < static_cast<int>(picker_devices.size())) {
+                const DeviceInfo& chosen = picker_devices[ui.picker_selected];
+                card_filter = chosen.card;
+                ui.settings.preferred_card = chosen.card;
+                ui.dirty = false;
+                if (options.config_path.empty()) {
+                    set_status("CARD SET");
+                } else {
+                    std::string save_err;
+                    if (save_settings(options.config_path, ui.settings, save_err)) {
+                        set_status("CARD SAVED");
+                    } else {
+                        set_status("SAVE FAILED");
+                        std::fprintf(stderr, "capviewer: config: %s\n",
+                                     save_err.c_str());
+                    }
+                }
+                ui.device_picker = false;
+                retry_at = mono_now();  // connect on the next pass
+            }
+            return;
+        }
 
         if (options.config_path.empty()) {
             ui.dirty = false;
@@ -682,8 +723,18 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
     };
 
     while (glfwWindowShouldClose(window) == GLFW_FALSE) {
+        ui.device_picker =
+            state == StreamState::Waiting && card_filter.empty() &&
+            wanted.card.empty() && wanted.driver.empty();
         glfwPollEvents();
         handle_commands();
+        // The settings panel can forget the remembered card; follow it live
+        // so the picker comes back without restarting.
+        if (!cli_card && card_filter != ui.settings.preferred_card) {
+            card_filter = ui.settings.preferred_card;
+            wanted = CardIdentity{};
+            retry_at = mono_now();
+        }
         // Audio must not restart while the card is absent.
         if (state == StreamState::Playing) {
             sync_audio();
@@ -765,61 +816,73 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         }
 
         if (state == StreamState::Waiting && now >= retry_at) {
-            const ProbeResult probe = probe_devices();
-            std::vector<DeviceInfo> pool = probe.devices;
-            const bool have_identity = !wanted.card.empty() || !wanted.driver.empty();
-            if (have_identity) {
-                // Copy before clearing: match points into pool.
-                const DeviceInfo* match = find_matching(pool, wanted);
-                std::vector<DeviceInfo> matched;
-                if (match != nullptr) {
-                    matched.push_back(*match);
-                }
-                pool = std::move(matched);
+            if (card_filter.empty() && wanted.card.empty() && wanted.driver.empty()) {
+                // Nothing remembered yet: offer the present devices instead
+                // of silently grabbing a webcam. Refreshed on every retry.
+                retry_at = now + kRetryDelay;
+                const ProbeResult probe = probe_devices();
+                picker_devices = probe.devices;
+                ui.picker_count = static_cast<int>(picker_devices.size());
+                ui.picker_selected =
+                    std::clamp(ui.picker_selected, 0,
+                               std::max(0, ui.picker_count - 1));
             } else {
-                if (!options.card_filter.empty()) {
-                    std::erase_if(pool, [&](const DeviceInfo& d) {
-                        return !matches_card_name(d.card, options.card_filter);
-                    });
-                }
-                if (!options.device_path.empty()) {
-                    std::vector<DeviceInfo> requested;
-                    for (const DeviceInfo& d : pool) {
-                        if (d.path == options.device_path) {
-                            requested.push_back(d);
+                const ProbeResult probe = probe_devices();
+                std::vector<DeviceInfo> pool = probe.devices;
+                const bool have_identity = !wanted.card.empty() || !wanted.driver.empty();
+                if (have_identity) {
+                    // Copy before clearing: match points into pool.
+                    const DeviceInfo* match = find_matching(pool, wanted);
+                    std::vector<DeviceInfo> matched;
+                    if (match != nullptr) {
+                        matched.push_back(*match);
+                    }
+                    pool = std::move(matched);
+                } else {
+                    if (!card_filter.empty()) {
+                        std::erase_if(pool, [&](const DeviceInfo& d) {
+                            return !matches_card_name(d.card, card_filter);
+                        });
+                    }
+                    if (!options.device_path.empty()) {
+                        std::vector<DeviceInfo> requested;
+                        for (const DeviceInfo& d : pool) {
+                            if (d.path == options.device_path) {
+                                requested.push_back(d);
+                            }
+                        }
+                        if (!requested.empty()) {
+                            pool = std::move(requested);
                         }
                     }
-                    if (!requested.empty()) {
-                        pool = std::move(requested);
+                }
+                keep_presentable_formats(pool);
+                for (DeviceInfo& d : pool) {
+                    prefer_link_fitting_formats(d);
+                }
+                const Selection re =
+                    select_device(pool, options.filter, options.display_width);
+                bool connected = false;
+                if (re.device != nullptr) {
+                    const FormatCandidate& cf = re.device->formats[re.format_index];
+                    if (reopen(*re.device, cf)) {
+                        wanted = identity_of(*re.device);
+                        state = StreamState::Playing;
+                        no_matching_format = false;
+                        set_status("CARD RECONNECTED");
+                        std::printf("reconnected %s \"%s\" %s %ux%u @%.1f\n",
+                                    actual.device.c_str(), re.device->card.c_str(),
+                                    actual.fourcc.c_str(), actual.width, actual.height,
+                                    actual.fps);
+                        connected = true;
                     }
                 }
-            }
-            keep_presentable_formats(pool);
-            for (DeviceInfo& d : pool) {
-                prefer_link_fitting_formats(d);
-            }
-            const Selection re =
-                select_device(pool, options.filter, options.display_width);
-            bool connected = false;
-            if (re.device != nullptr) {
-                const FormatCandidate& cf = re.device->formats[re.format_index];
-                if (reopen(*re.device, cf)) {
-                    wanted = identity_of(*re.device);
-                    state = StreamState::Playing;
-                    no_matching_format = false;
-                    set_status("CARD RECONNECTED");
-                    std::printf("reconnected %s \"%s\" %s %ux%u @%.1f\n",
-                                actual.device.c_str(), re.device->card.c_str(),
-                                actual.fourcc.c_str(), actual.width, actual.height,
-                                actual.fps);
-                    connected = true;
+                if (!connected) {
+                    retry_at = now + kRetryDelay;
+                    // A card is there but nothing in it can be presented: say so
+                    // instead of counting down forever with no explanation.
+                    no_matching_format = re.device == nullptr && !pool.empty();
                 }
-            }
-            if (!connected) {
-                retry_at = now + kRetryDelay;
-                // A card is there but nothing in it can be presented: say so
-                // instead of counting down forever with no explanation.
-                no_matching_format = re.device == nullptr && !pool.empty();
             }
         }
         if (ui.settings_open) {
@@ -841,7 +904,11 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         // Explain a picture-less screen instead of showing plain black: either
         // the card is gone or it delivers frames the link cannot carry.
         const bool no_picture = !have_frame && incomplete_frames > 0;
-        const bool show_waiting = state == StreamState::Waiting || no_picture;
+        const bool show_picker =
+            state == StreamState::Waiting && card_filter.empty() &&
+            wanted.card.empty() && wanted.driver.empty();
+        const bool show_waiting =
+            (state == StreamState::Waiting && !show_picker) || no_picture;
         std::string wait_detail;
         if (state == StreamState::Waiting) {
             wait_detail =
@@ -855,7 +922,8 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
 
         // Never drive ImGui backends that failed to initialize.
         const bool ui_on = bridge.imgui_ready &&
-                           (ui.settings_open || ui.hud_visible || show_waiting);
+                           (ui.settings_open || ui.hud_visible || show_waiting ||
+                            show_picker);
         const bool key_redraw = bridge.redraw;
         bridge.redraw = false;
         const bool redraw =
@@ -914,7 +982,18 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 ImGui_ImplGlfw_NewFrame();
                 ImGui::NewFrame();
                 ui_draw(ui, stats, now);
-                if (show_waiting) {
+                if (show_picker) {
+                    std::vector<std::string> lines;
+                    for (const DeviceInfo& d : picker_devices) {
+                        std::string line = d.card + "  (" + d.path;
+                        if (!d.usb_speed.empty()) {
+                            line += ", " + d.usb_speed + " Mbit/s";
+                        }
+                        line += ")";
+                        lines.push_back(std::move(line));
+                    }
+                    ui_draw_device_picker(ui, now, lines);
+                } else if (show_waiting) {
                     ui_draw_no_signal(ui, now, wait_detail);
                 }
                 ImGui::Render();

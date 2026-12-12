@@ -18,6 +18,10 @@ struct Settings {
     int audio_offset_ms = 0;   // delay audio to match display latency
     std::string audio_capture = "auto";   // "auto" => find the USB card
     std::string audio_playback = "default";  // ALSA/PipeWire sink
+
+    // Card name remembered from the device picker. Empty => show the picker
+    // on the next launch instead of auto-selecting a device.
+    std::string preferred_card;
 };
 
 inline void clamp_settings(Settings& s) {

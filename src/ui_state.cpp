@@ -34,6 +34,15 @@ void ui_select(UiState& state, int delta) {
     state.selected = ((next % kRowCount) + kRowCount) % kRowCount;
 }
 
+void ui_picker_select(UiState& state, int delta) {
+    if (state.picker_count <= 0) {
+        state.picker_selected = 0;
+        return;
+    }
+    state.picker_selected =
+        std::clamp(state.picker_selected + delta, 0, state.picker_count - 1);
+}
+
 void ui_adjust(UiState& state, int delta) {
     Settings& s = state.settings;
     const UiRow row = static_cast<UiRow>(state.selected);
@@ -61,6 +70,11 @@ void ui_adjust(UiState& state, int delta) {
         case UiRow::AvOffset:
             s.audio_offset_ms += 5 * delta;
             break;
+        case UiRow::ForgetCard:
+            if (delta != 0) {
+                s.preferred_card.clear();
+            }
+            break;
         case UiRow::ResetDefaults:
             if (delta != 0) {
                 ui_reset_defaults(state);
@@ -78,7 +92,8 @@ void ui_adjust(UiState& state, int delta) {
         !nearly_equal(s.contrast, before.contrast) ||
         !nearly_equal(s.gamma, before.gamma) || s.theme != before.theme ||
         s.audio_enabled != before.audio_enabled ||
-        s.audio_offset_ms != before.audio_offset_ms) {
+        s.audio_offset_ms != before.audio_offset_ms ||
+        s.preferred_card != before.preferred_card) {
         state.dirty = true;
     }
 }
@@ -114,6 +129,9 @@ void ui_reset_row(UiState& state) {
         case UiRow::AvOffset:
             s.audio_offset_ms = 0;
             break;
+        case UiRow::ForgetCard:
+            s.preferred_card.clear();
+            break;
         case UiRow::ResetDefaults:
             ui_reset_defaults(state);
             return;
@@ -128,7 +146,8 @@ void ui_reset_row(UiState& state) {
         !nearly_equal(s.contrast, before.contrast) ||
         !nearly_equal(s.gamma, before.gamma) || s.theme != before.theme ||
         s.audio_enabled != before.audio_enabled ||
-        s.audio_offset_ms != before.audio_offset_ms) {
+        s.audio_offset_ms != before.audio_offset_ms ||
+        s.preferred_card != before.preferred_card) {
         state.dirty = true;
     }
 }
@@ -138,6 +157,7 @@ void ui_reset_all(UiState& state) {
     // Device routing is machine-local; a picture reset must not lose it.
     defaults.audio_capture = state.settings.audio_capture;
     defaults.audio_playback = state.settings.audio_playback;
+    defaults.preferred_card = state.settings.preferred_card;
     state.settings = defaults;
     state.dirty = true;
 }
@@ -158,6 +178,20 @@ UiCommand ui_handle_key(UiState& state, UiKey key, UiEvent event) {
             state.hud_visible = !state.hud_visible;
         }
         return UiCommand::None;
+    }
+
+    if (!state.settings_open && state.device_picker) {
+        if (key == UiKey::Up) {
+            ui_picker_select(state, -1);
+            return UiCommand::None;
+        }
+        if (key == UiKey::Down) {
+            ui_picker_select(state, +1);
+            return UiCommand::None;
+        }
+        if (key == UiKey::Enter) {
+            return press ? UiCommand::PickerConfirm : UiCommand::None;
+        }
     }
 
     if (!state.settings_open) {
@@ -202,6 +236,10 @@ UiCommand ui_handle_key(UiState& state, UiKey key, UiEvent event) {
                     break;
                 case UiRow::ResetDefaults:
                     ui_reset_defaults(state);
+                    break;
+                case UiRow::ForgetCard:
+                    state.settings.preferred_card.clear();
+                    state.dirty = true;
                     break;
                 case UiRow::SaveClose:
                     return UiCommand::SaveAndClose;

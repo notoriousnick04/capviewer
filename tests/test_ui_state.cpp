@@ -143,6 +143,7 @@ void test_reset_and_save_keys() {
     s.settings.audio_offset_ms = 120;
     s.settings.audio_capture = "hw:4,0";
     s.settings.audio_playback = "pulse";
+    s.settings.preferred_card = "USB3 Video: USB3 Video";
     s.settings_open = true;
 
     CHECK(capviewer::ui_handle_key(s, capviewer::UiKey::ResetAll,
@@ -157,6 +158,7 @@ void test_reset_and_save_keys() {
     // Device routing survives a picture reset.
     CHECK(s.settings.audio_capture == "hw:4,0");
     CHECK(s.settings.audio_playback == "pulse");
+    CHECK(s.settings.preferred_card == "USB3 Video: USB3 Video");
     CHECK(s.dirty);
 
     CHECK(capviewer::ui_handle_key(s, capviewer::UiKey::Save,
@@ -179,6 +181,7 @@ void test_reset_and_save_keys() {
     CHECK(s.settings.audio_offset_ms == 0);
     CHECK(s.settings.audio_capture == "auto");
     CHECK(s.settings.audio_playback == "default");
+    CHECK(s.settings.preferred_card.empty());
 
     select_row(s, capviewer::UiRow::SaveClose);
     CHECK(capviewer::ui_handle_key(s, capviewer::UiKey::Enter,
@@ -194,6 +197,54 @@ void test_repeat_navigation() {
     CHECK(s.selected == 1);
 }
 
+// The device picker is driven with Up/Down/Enter while the settings panel is
+// closed, and its cursor never leaves the probed device list.
+void test_device_picker_keys() {
+    capviewer::UiState s;
+    s.device_picker = true;
+    s.picker_count = 3;
+    s.picker_selected = 0;
+
+    capviewer::ui_handle_key(s, capviewer::UiKey::Down, capviewer::UiEvent::Press);
+    CHECK(s.picker_selected == 1);
+    capviewer::ui_handle_key(s, capviewer::UiKey::Down, capviewer::UiEvent::Repeat);
+    CHECK(s.picker_selected == 2);
+    capviewer::ui_handle_key(s, capviewer::UiKey::Down, capviewer::UiEvent::Press);
+    CHECK(s.picker_selected == 2);  // clamped at the end
+    capviewer::ui_handle_key(s, capviewer::UiKey::Up, capviewer::UiEvent::Press);
+    CHECK(s.picker_selected == 1);
+
+    CHECK(capviewer::ui_handle_key(s, capviewer::UiKey::Enter,
+                                   capviewer::UiEvent::Press) ==
+          capviewer::UiCommand::PickerConfirm);
+    CHECK(capviewer::ui_handle_key(s, capviewer::UiKey::Enter,
+                                   capviewer::UiEvent::Release) ==
+          capviewer::UiCommand::None);
+
+    // An empty list keeps the cursor at zero.
+    s.picker_count = 0;
+    s.picker_selected = 0;
+    capviewer::ui_picker_select(s, +1);
+    CHECK(s.picker_selected == 0);
+}
+
+// FORGET CARD clears the remembered device so the picker appears next time.
+void test_forget_card_row() {
+    capviewer::UiState s;
+    s.settings.preferred_card = "USB3 Video: USB3 Video";
+    select_row(s, capviewer::UiRow::ForgetCard);
+    capviewer::ui_adjust(s, +1);
+    CHECK(s.settings.preferred_card.empty());
+    CHECK(s.dirty);
+
+    s.settings.preferred_card = "USB3 Video: USB3 Video";
+    s.dirty = false;
+    s.settings_open = true;
+    capviewer::ui_handle_key(s, capviewer::UiKey::Enter, capviewer::UiEvent::Press);
+    CHECK(s.settings.preferred_card.empty());
+    CHECK(s.dirty);
+}
+
 }  // namespace
 
 int main() {
@@ -203,6 +254,8 @@ int main() {
     test_theme_and_audio();
     test_reset_and_save_keys();
     test_repeat_navigation();
+    test_device_picker_keys();
+    test_forget_card_row();
 
     if (g_failures == 0) {
         std::puts("test_ui_state: all checks passed");

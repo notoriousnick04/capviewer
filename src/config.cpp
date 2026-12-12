@@ -128,6 +128,8 @@ bool parse_settings(const std::string& text, Settings& settings, std::string& er
             parsed.audio_capture = value;
         } else if (key == "audio_playback") {
             parsed.audio_playback = value;
+        } else if (key == "preferred_card") {
+            parsed.preferred_card = value;
         }
         // Unknown or malformed keys are ignored: forward compatibility.
     }
@@ -152,6 +154,7 @@ std::string serialize_settings(const Settings& s) {
     out << "audio_offset_ms = " << s.audio_offset_ms << '\n';
     out << "audio_capture = " << s.audio_capture << '\n';
     out << "audio_playback = " << s.audio_playback << '\n';
+    out << "preferred_card = " << s.preferred_card << '\n';
     return out.str();
 }
 

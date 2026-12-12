@@ -221,6 +221,8 @@ std::string value_for(const Settings& s, UiRow row) {
         case UiRow::AvOffset:
             std::snprintf(buf, sizeof(buf), "%dMS", s.audio_offset_ms);
             return buf;
+        case UiRow::ForgetCard:
+            return s.preferred_card.empty() ? "NONE" : s.preferred_card;
         case UiRow::ResetDefaults:
         case UiRow::SaveClose:
         case UiRow::Count:
@@ -245,6 +247,8 @@ const char* label_for(UiRow row) {
             return "AUDIO";
         case UiRow::AvOffset:
             return "A/V DELAY";
+        case UiRow::ForgetCard:
+            return "FORGET CARD";
         case UiRow::ResetDefaults:
             return "RESET DEFAULTS";
         case UiRow::SaveClose:
@@ -258,7 +262,7 @@ const char* label_for(UiRow row) {
 void draw_settings(const UiState& state, const HudStats& stats, double now) {
     const Palette& p = palette_for(state.settings.theme);
     constexpr float kWidth = 664.0f;
-    constexpr float kHeight = 496.0f;
+    constexpr float kHeight = 530.0f;
 
     const ImVec2 display = ImGui::GetIO().DisplaySize;
     ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.5f), ImGuiCond_Always,
@@ -323,7 +327,8 @@ void draw_settings(const UiState& state, const HudStats& stats, double now) {
 
         draw_text(draw, ImVec2(label_x, row_y), selected ? p.text : p.dim, label_for(row));
 
-        if (row == UiRow::ResetDefaults || row == UiRow::SaveClose) {
+        if (row == UiRow::ResetDefaults || row == UiRow::SaveClose ||
+            row == UiRow::ForgetCard) {
             const char* action = "ENTER";
             const float width = ImGui::CalcTextSize(action).x;
             draw_text(draw, ImVec2(value_right - width, row_y),
@@ -350,7 +355,7 @@ void draw_settings(const UiState& state, const HudStats& stats, double now) {
         draw_text(draw, ImVec2(max.x - 24.0f - width, min.y + 52.0f), p.dim, buf);
     }
 
-    const float footer_y = min.y + 418.0f;
+    const float footer_y = min.y + 452.0f;
     draw->AddLine(ImVec2(min.x + 18.0f, footer_y - 10.0f),
                   ImVec2(max.x - 18.0f, footer_y - 10.0f), p.border_dim, 1.0f);
     draw_text(draw, ImVec2(min.x + 20.0f, footer_y), p.dim,
@@ -405,6 +410,66 @@ void draw_no_signal(const UiState& state, double now, const std::string& detail)
         draw->AddRectFilled(ImVec2(max.x - 28.0f, min.y + 28.0f),
                             ImVec2(max.x - 20.0f, min.y + 36.0f), p.accent);
     }
+    ImGui::PopFont();
+
+    pop_nearest_sampling(draw);
+    ImGui::End();
+}
+
+void draw_device_picker(const UiState& state, double now,
+                        const std::vector<std::string>& devices) {
+    const Palette& p = palette_for(state.settings.theme);
+    constexpr float kWidth = 560.0f;
+    const std::size_t rows = std::max<std::size_t>(devices.size(), 1);
+    const float kHeight = 132.0f + 26.0f * static_cast<float>(rows);
+
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.5f),
+                            ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(kWidth, kHeight), ImGuiCond_Always);
+    const ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground |
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav;
+    if (!ImGui::Begin("##device_picker", nullptr, flags)) {
+        ImGui::End();
+        return;
+    }
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 min = ImGui::GetWindowPos();
+    const ImVec2 max(min.x + kWidth, min.y + kHeight);
+    draw_panel(draw, min, max, p);
+    push_nearest_sampling(draw);
+
+    ImGui::PushFont(g_font_large, 24.0f);
+    draw_text(draw, ImVec2(min.x + 24.0f, min.y + 24.0f), p.title,
+              "SELECT CAPTURE DEVICE");
+    ImGui::PopFont();
+
+    if (std::fmod(now, 1.0) < 0.5) {
+        draw->AddRectFilled(ImVec2(max.x - 28.0f, min.y + 24.0f),
+                            ImVec2(max.x - 20.0f, min.y + 32.0f), p.accent);
+    }
+
+    ImGui::PushFont(g_font, 16.0f);
+    if (devices.empty()) {
+        draw_text(draw, ImVec2(min.x + 24.0f, min.y + 68.0f), p.dim,
+                  "NO CAPTURE DEVICES FOUND");
+    } else {
+        for (std::size_t i = 0; i < devices.size(); ++i) {
+            const bool selected =
+                static_cast<int>(i) == state.picker_selected;
+            const float y = min.y + 68.0f + 26.0f * static_cast<float>(i);
+            draw_text(draw, ImVec2(min.x + 24.0f, y),
+                      selected ? p.accent : p.dim, selected ? ">" : " ");
+            draw_text(draw, ImVec2(min.x + 40.0f, y),
+                      selected ? p.text : p.dim, devices[i]);
+        }
+    }
+    draw_text(draw, ImVec2(min.x + 24.0f, max.y - 30.0f), p.dim,
+              "ENTER = USE   F2 = SETTINGS");
     ImGui::PopFont();
 
     pop_nearest_sampling(draw);
@@ -477,6 +542,14 @@ void ui_draw_no_signal(const UiState& state, double now, const std::string& deta
         return;
     }
     draw_no_signal(state, now, detail);
+}
+
+void ui_draw_device_picker(const UiState& state, double now,
+                           const std::vector<std::string>& devices) {
+    if (g_font == nullptr) {
+        return;
+    }
+    draw_device_picker(state, now, devices);
 }
 
 }  // namespace capviewer

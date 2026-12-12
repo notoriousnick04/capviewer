@@ -258,7 +258,7 @@ int main(int argc, char** argv) {
     vo.filter = filter;
     vo.display_width = kDisplayWidth;
     vo.device_path = o.device;
-    vo.card_filter = o.card;
+    vo.card_filter = !o.card.empty() ? o.card : settings.preferred_card;
     vo.config_path = config_path;
     return capviewer::run_viewer(sel.device != nullptr ? &sel : nullptr, vo);
 }
