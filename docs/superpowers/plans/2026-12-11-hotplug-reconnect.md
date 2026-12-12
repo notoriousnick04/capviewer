@@ -16,20 +16,20 @@
 - Build clean with `-Wall -Wextra -Wpedantic`; all tests green before commit.
 - No new third-party dependency. No recording/streaming/encoding. No network calls.
 - Linux/Wayland/V4L2/ALSA only; hot path stays allocation-free after init (the 1 s re-probe runs off the frame path).
-- Card identity is `card` + `driver` + (when present) `serial`; never `/dev/videoN` or `bus_info`.
+- Card identity is `card` + `driver` only; never `/dev/videoN` or `bus_info`. V4L2 has no serial field.
 - Formats the presenter cannot display are excluded before selection (YUYV/UYVY only).
 
 ## Review Focus
 
 1. **Same card, new `/dev/videoN`** — must be recognized as the same card. Pinned by `test_identity_survives_path_change` (Task 2).
 2. **Card returns on USB2 advertising only MJPG at high fps** — must select its best YUYV mode, not exit. Pinned by `test_reconnected_usb2_card_selects_presentable_mode` (Task 2).
-3. **Two similar cards / stale serial** — must not reconnect to the wrong card. Pinned by `test_serial_mismatch_rejected_when_both_present` (Task 2).
+3. **Different card name or driver** — must not reconnect to the wrong device (e.g. the webcam). Pinned by `test_different_card_or_driver_rejected` (Task 2).
 4. **Device vanishes silently (no poll error, frames just stop)** — must enter Waiting after 2 s, not hang forever. No headless seam; manual verification step in Task 4.
 5. **Audio restart during the gap** — must stay off until video is back. No headless seam; manual verification step in Task 4.
 
 ---
 
-### Task 1: Bounded V4L2 strings and `DeviceInfo::serial`
+### Task 1: Bounded V4L2 strings for card identity
 
 **Files:**
 - Modify: `src/v4l_util.h`
@@ -39,7 +39,7 @@
 
 **Interfaces:**
 - Consumes: nothing from earlier tasks.
-- Produces: `capviewer::fixed_string(const char* buf, std::size_t n) -> std::string` in `v4l_util.h`; `DeviceInfo::serial` (string). Later tasks read `serial`.
+- Produces: `capviewer::fixed_string(const char* buf, std::size_t n) -> std::string` in `v4l_util.h`. Later tasks read `DeviceInfo::card` and `DeviceInfo::driver`, now safely bounded.
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_v4l_util.cpp`
 
@@ -61,7 +61,7 @@ Expected: compile failure — `fixed_string` is not a member of `capviewer`.
 
 - [ ] **Step 3: Implement `fixed_string` and wire it into `probe_one`**
 
-In `v4l_util.h`, return at most `n` bytes, stopping at the first `'\0'`; return empty for null. In `device.h`, add `std::string serial;` to `DeviceInfo`. In `device.cpp::probe_one`, use `fixed_string` for `card`, `driver`, and `serial` (`cap.serial`, `sizeof(cap.serial)`) instead of raw `reinterpret_cast<const char*>`.
+In `v4l_util.h`, return at most `n` bytes, stopping at the first `'\0'`; return empty for null. In `device.cpp::probe_one`, use `fixed_string` for `card` and `driver` instead of raw `reinterpret_cast<const char*>`. Do **not** add a serial field: `v4l2_capability` has no `serial`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 
@@ -72,7 +72,7 @@ Expected: `test_v4l_util: all checks passed`.
 
 ```bash
 git add src/v4l_util.h src/device.h src/device.cpp tests/test_v4l_util.cpp
-git commit -m "feat: expose V4L2 card serial with bounded strings"
+git commit -m "feat: bounded V4L2 strings for card identity"
 ```
 
 ### Task 2: Card identity module
@@ -84,12 +84,12 @@ git commit -m "feat: expose V4L2 card serial with bounded strings"
 - Modify: `tests/CMakeLists.txt` (add `test_hotplug` target + test)
 
 **Interfaces:**
-- Consumes: `DeviceInfo` (with `serial`), `FormatCandidate`, `FormatFilter`, `keep_presentable_formats`, `select_device` from `device.h`; `kNoIndex` from `scoring.h`.
+- Consumes: `DeviceInfo` (card/driver), `FormatCandidate`, `FormatFilter`, `keep_presentable_formats`, `select_device` from `device.h`; `kNoIndex` from `scoring.h`.
 - Produces:
 
 ```cpp
 namespace capviewer {
-struct CardIdentity { std::string card, driver, serial; };
+struct CardIdentity { std::string card, driver; };
 CardIdentity identity_of(const DeviceInfo& device);
 bool matches_identity(const DeviceInfo& candidate, const CardIdentity& wanted);
 const DeviceInfo* find_matching(const std::vector<DeviceInfo>& devices,
@@ -99,11 +99,9 @@ const DeviceInfo* find_matching(const std::vector<DeviceInfo>& devices,
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_hotplug.cpp`
 
-Use a literal fixture helper `dev(path, card, driver, serial, formats)` and `fmt(fourcc, w, h, fps)`. Assert:
-- `test_identity_survives_path_change`: identity of `("/dev/video2", "USB3 Video: USB3 Video", "uvcvideo", "ABC")`; candidate `("/dev/video5", same card/driver/serial)` → `matches_identity` true.
+Use a literal fixture helper `dev(path, card, driver, formats)` and `fmt(fourcc, w, h, fps)`. Assert:
+- `test_identity_survives_path_change`: identity of `("/dev/video2", "USB3 Video: USB3 Video", "uvcvideo")`; candidate `("/dev/video5", same card and driver)` → `matches_identity` true.
 - `test_different_card_or_driver_rejected`: differing card → false; differing driver → false.
-- `test_serial_mismatch_rejected_when_both_present`: serial `"XYZ"` vs `"ABC"` → false.
-- `test_empty_serial_falls_back_to_name`: both serials empty, card/driver equal → true.
 - `test_find_matching_picks_card_among_devices`: vector `{webcam, card on /dev/video5}` → returned pointer is the card.
 - `test_reconnected_usb2_card_selects_presentable_mode`: match a card whose formats are `MJPG 1280x720@30` and `YUYV 640x480@30`; copy that device, call `keep_presentable_formats`, then `select_device(..., FormatFilter{}, 1920)`; assert chosen fourcc is `"YUYV"`.
 
@@ -114,7 +112,7 @@ Expected: compile failure — `hotplug.h` not found.
 
 - [ ] **Step 3: Implement the module**
 
-`matches_identity`: require exact `card` and `driver`; if both `wanted.serial` and `candidate.serial` are non-empty, also require equality. `find_matching`: first match by `matches_identity`, else `nullptr`. `identity_of`: copy the three fields from `DeviceInfo`. Register `src/hotplug.cpp` in `capviewer_core` and the test in `tests/CMakeLists.txt`.
+`matches_identity`: require exact `card` and `driver`. `find_matching`: first match by `matches_identity`, else `nullptr`. `identity_of`: copy `card` and `driver` from `DeviceInfo`. Register `src/hotplug.cpp` in `capviewer_core` and the test in `tests/CMakeLists.txt`.
 
 - [ ] **Step 4: Run tests to verify they pass**
 

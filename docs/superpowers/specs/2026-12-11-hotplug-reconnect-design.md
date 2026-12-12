@@ -15,7 +15,8 @@ the same card returns, with no user action and without losing picture settings.
 
 - Detect stream loss: a V4L2 poll/DQBUF error, or no frame for ~2 s while playing.
 - On loss: stop audio, show a `NO SIGNAL — WAITING` overlay, keep the window open.
-- Re-probe about once per second and match the **original card**, not its node.
+- Re-probe about once per second and match the **original card** by its V4L2
+  `card` + `driver` strings, not by its device node.
 - Re-run format selection on the reconnected card, restricted to formats the
   viewer can present (YUYV/UYVY), applying the same CLI overrides.
 - Reopen capture, recreate the texture/uniform state if width/height/fourcc
@@ -36,8 +37,10 @@ the same card returns, with no user action and without losing picture settings.
 - C++20, existing `-Wall -Wextra -Wpedantic`; all logic covered by ctest where
   testable without a display or device.
 - Re-probe happens off the present path; no allocation added to frame handling.
-- `v4l2_capability` exposes `card`, `driver`, `serial` (not stable by `bus_info`,
-  which changes with the port). Some UVC devices leave `serial` empty.
+- `v4l2_capability` exposes `card`, `driver`, and `bus_info`. It has **no**
+  `serial` field, and this capture card has no sysfs serial either, so identity
+  is `card` + `driver` only. `bus_info` is deliberately ignored because it
+  changes with the USB port — the exact case this feature must survive.
 
 ## Approaches
 
@@ -54,18 +57,16 @@ the same card returns, with no user action and without losing picture settings.
 ### 1. Card identity (new `src/hotplug.h/.cpp`, unit-tested)
 
 ```
-struct CardIdentity { std::string card, driver, serial; };
+struct CardIdentity { std::string card, driver; };
 CardIdentity identity_of(const DeviceInfo&);          // from V4L2 capability
 bool matches_identity(const DeviceInfo&, const CardIdentity&);
 const DeviceInfo* find_matching(const std::vector<DeviceInfo>&,
                                 const CardIdentity&);
 ```
 
-`matches_identity` requires card + driver equality; when both serials are
-non-empty it also requires serial equality. An empty serial falls back to
-card + driver. `DeviceInfo` gains a `serial` field, filled in `probe_one()` using
-a bounded fixed-string helper (also applied to `card`/`driver`, which are not
-guaranteed to be NUL-terminated).
+`matches_identity` requires exact `card` and `driver` equality. Both are read
+with the bounded fixed-string helper because V4L2's fixed-size fields are not
+guaranteed to be NUL-terminated.
 
 ### 2. Viewer state machine (`src/viewer.cpp`)
 
@@ -113,8 +114,10 @@ Hand-built `DeviceInfo` fixtures with literal expectations:
 
 - 2 s loss timeout / 1 s probe interval — comfortably above a normal frame gap,
   fast enough to feel immediate after a replug.
-- Identity = card + driver (+ serial when available); port/bus info ignored,
-  since the whole point is to survive a port change.
+- Identity = card + driver only; `bus_info` ignored since the whole point is to
+  survive a port change. V4L2 has no serial field, so no serial is used.
+- Two physically identical cards with the same card/driver strings are treated
+  as the same card; first match wins. Acceptable for the single-card setup.
 - Reconnect reuses the original CLI filter, so a forced `--format`/`--size`
   still applies; otherwise the best presentable mode is chosen.
 - `dropped_` remains cumulative across reconnects (it is a session diagnostic).
