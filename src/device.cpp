@@ -7,8 +7,10 @@
 #include <unistd.h>
 
 #include <algorithm>
+#include <cerrno>
 #include <climits>
 #include <cmath>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <optional>
@@ -158,6 +160,19 @@ void keep_presentable_formats(std::vector<DeviceInfo>& devices) {
             return c.fourcc != "YUYV" && c.fourcc != "UYVY";
         });
     }
+}
+
+int usb_speed_mbps(const std::string& speed) {
+    if (speed.empty()) {
+        return 0;
+    }
+    char* end = nullptr;
+    errno = 0;
+    const long value = std::strtol(speed.c_str(), &end, 10);
+    if (errno != 0 || end == speed.c_str() || value <= 0 || value > 1000000) {
+        return 0;
+    }
+    return static_cast<int>(value);
 }
 
 ProbeResult probe_devices() {

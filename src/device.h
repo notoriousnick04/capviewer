@@ -24,6 +24,10 @@ struct ProbeResult {
 // Enumerate /dev/video*, keep capture+streaming nodes, list their formats.
 ProbeResult probe_devices();
 
+// Parse the sysfs USB speed string ("480", "5000", "1.5", ...) into Mbit/s.
+// Returns 0 when unknown. 480 means USB2, which cannot carry 1080p60 YUYV.
+int usb_speed_mbps(const std::string& speed);
+
 // Manual overrides. Empty/zero fields mean "no restriction".
 struct FormatFilter {
     std::string fourcc;

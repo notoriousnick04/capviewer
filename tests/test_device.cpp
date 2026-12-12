@@ -58,6 +58,17 @@ void test_device_with_only_unpresentable_formats_is_skipped() {
     CHECK(sel.device == nullptr);
 }
 
+// The USB speed string drives diagnostics and the step-down decision; parse
+// it defensively because sysfs may give "1.5" or nothing at all.
+void test_usb_speed_parsing() {
+    CHECK(capviewer::usb_speed_mbps("") == 0);
+    CHECK(capviewer::usb_speed_mbps("480") == 480);
+    CHECK(capviewer::usb_speed_mbps("5000") == 5000);
+    CHECK(capviewer::usb_speed_mbps("10000") == 10000);
+    CHECK(capviewer::usb_speed_mbps("1.5") == 1);
+    CHECK(capviewer::usb_speed_mbps("garbage") == 0);
+}
+
 // After filtering, the normal selection path picks a mode the viewer accepts.
 void test_selection_picks_presentable_mode() {
     capviewer::DeviceInfo d;
@@ -78,6 +89,7 @@ void test_selection_picks_presentable_mode() {
 int main() {
     test_unpresentable_formats_are_excluded();
     test_device_with_only_unpresentable_formats_is_skipped();
+    test_usb_speed_parsing();
     test_selection_picks_presentable_mode();
 
     if (g_failures == 0) {

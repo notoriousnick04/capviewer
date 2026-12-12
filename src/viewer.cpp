@@ -860,11 +860,20 @@ int run_viewer(const Selection& selection, const ViewerOptions& options) {
             on_stream_loss();
         }
 
-        // The link cannot carry the current mode: try the next best one.
+        // The link cannot carry the current mode: try the next best one. On a
+        // USB3 link short frames are a transient/driver issue, not bandwidth,
+        // so lowering the mode would not help and only costs quality.
         if (request_step_down && state == StreamState::Playing) {
             const ProbeResult probe = probe_devices();
             const DeviceInfo* match = find_matching(probe.devices, wanted);
-            if (match != nullptr) {
+            const int link_mbps = match != nullptr ? usb_speed_mbps(match->usb_speed) : 0;
+            if (match != nullptr && link_mbps > 480) {
+                std::fprintf(stderr,
+                             "capviewer: incomplete frames on a %d Mbit/s link; keeping "
+                             "%s %ux%u @%.1f\n",
+                             link_mbps, actual.fourcc.c_str(), actual.width, actual.height,
+                             actual.fps);
+            } else if (match != nullptr) {
                 std::vector<DeviceInfo> candidates{*match};
                 keep_presentable_formats(candidates);
                 std::erase_if(candidates[0].formats, [&](const FormatCandidate& c) {

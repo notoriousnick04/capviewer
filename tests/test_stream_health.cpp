@@ -72,6 +72,23 @@ void test_recovery_allows_later_request() {
     CHECK(second);
 }
 
+// Right after (re)opening a device the first frames are often short while the
+// card settles. They must not count towards the step-down decision.
+void test_warmup_frames_are_ignored() {
+    capviewer::StreamHealth h;
+    h.reset(0.0);
+    bool step = false;
+    for (int i = 0; i < 20; ++i) {  // ~0.3 s of bad frames during warm-up
+        step = step || h.add(false, i * 0.016);
+    }
+    CHECK(!step);
+    CHECK(h.total() == 0);
+
+    // After the warm-up a healthy stream keeps total() growing.
+    h.add(true, 1.5);
+    CHECK(h.total() == 1);
+}
+
 // Mixed streams where the majority is complete are considered healthy.
 void test_minority_incomplete_is_healthy() {
     capviewer::StreamHealth h;
@@ -90,6 +107,7 @@ int main() {
     test_incomplete_frames_request_one_step_down();
     test_short_glitch_does_not_step_down();
     test_recovery_allows_later_request();
+    test_warmup_frames_are_ignored();
     test_minority_incomplete_is_healthy();
 
     if (g_failures == 0) {
