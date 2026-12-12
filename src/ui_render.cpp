@@ -370,6 +370,48 @@ void draw_settings(const UiState& state, const HudStats& stats, double now) {
     ImGui::End();
 }
 
+void draw_no_signal(const UiState& state, double now) {
+    const Palette& p = palette_for(state.settings.theme);
+    constexpr float kWidth = 420.0f;
+    constexpr float kHeight = 132.0f;
+
+    const ImVec2 display = ImGui::GetIO().DisplaySize;
+    ImGui::SetNextWindowPos(ImVec2(display.x * 0.5f, display.y * 0.5f),
+                            ImGuiCond_Always, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(ImVec2(kWidth, kHeight), ImGuiCond_Always);
+    const ImGuiWindowFlags flags =
+        ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoSavedSettings |
+        ImGuiWindowFlags_NoMove | ImGuiWindowFlags_NoResize |
+        ImGuiWindowFlags_NoFocusOnAppearing | ImGuiWindowFlags_NoBackground |
+        ImGuiWindowFlags_NoBringToFrontOnFocus | ImGuiWindowFlags_NoNav;
+    if (!ImGui::Begin("##no_signal", nullptr, flags)) {
+        ImGui::End();
+        return;
+    }
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 min = ImGui::GetWindowPos();
+    const ImVec2 max(min.x + kWidth, min.y + kHeight);
+    draw_panel(draw, min, max, p);
+    push_nearest_sampling(draw);
+
+    ImGui::PushFont(g_font_large, 24.0f);
+    draw_text(draw, ImVec2(min.x + 24.0f, min.y + 28.0f), p.title, "NO SIGNAL");
+    ImGui::PopFont();
+
+    ImGui::PushFont(g_font, 16.0f);
+    draw_text(draw, ImVec2(min.x + 24.0f, min.y + 74.0f), p.text,
+              "WAITING FOR CAPTURE CARD");
+    if (std::fmod(now, 1.0) < 0.5) {
+        draw->AddRectFilled(ImVec2(max.x - 28.0f, min.y + 28.0f),
+                            ImVec2(max.x - 20.0f, min.y + 36.0f), p.accent);
+    }
+    ImGui::PopFont();
+
+    pop_nearest_sampling(draw);
+    ImGui::End();
+}
+
 }  // namespace
 
 bool ui_init() {
@@ -429,6 +471,13 @@ void ui_draw(UiState& state, const HudStats& stats, double now) {
     if (state.hud_visible) {
         draw_hud(state, stats, now);
     }
+}
+
+void ui_draw_no_signal(const UiState& state, double now) {
+    if (g_font == nullptr) {
+        return;
+    }
+    draw_no_signal(state, now);
 }
 
 }  // namespace capviewer
