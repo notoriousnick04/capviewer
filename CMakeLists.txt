@@ -17,6 +17,7 @@ add_library(capviewer_core
     src/capture.cpp
     src/config.cpp
     src/ui_state.cpp
+    src/hotplug.cpp
 )
 target_include_directories(capviewer_core PUBLIC src)
 target_compile_definitions(capviewer_core PUBLIC CAPVIEWER_VERSION="${PROJECT_VERSION}")

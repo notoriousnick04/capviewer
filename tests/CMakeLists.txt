@@ -23,6 +23,11 @@ target_link_libraries(test_stats PRIVATE capviewer_core)
 target_compile_options(test_stats PRIVATE -Wall -Wextra -Wpedantic)
 add_test(NAME stats COMMAND test_stats)
 
+add_executable(test_hotplug test_hotplug.cpp)
+target_link_libraries(test_hotplug PRIVATE capviewer_core)
+target_compile_options(test_hotplug PRIVATE -Wall -Wextra -Wpedantic)
+add_test(NAME hotplug COMMAND test_hotplug)
+
 add_executable(test_config test_config.cpp)
 target_link_libraries(test_config PRIVATE capviewer_core)
 target_compile_options(test_config PRIVATE -Wall -Wextra -Wpedantic)
