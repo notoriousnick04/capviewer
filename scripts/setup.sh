@@ -45,14 +45,21 @@ if [ "$SYSTEM" -eq 1 ]; then
     fi
     BIN_DIR="/usr/local/bin"
     APPS_DIR="/usr/share/applications"
+    ICON_ROOT="/usr/share/icons/hicolor"
     CONFIG_DIR="${XDG_CONFIG_HOME:-/root/.config}/capviewer"
 else
     BIN_DIR="$HOME/.local/bin"
     APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
+    ICON_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
     CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/capviewer"
 fi
 INSTALLED_BIN="$BIN_DIR/capviewer"
 DESKTOP_FILE="$APPS_DIR/capviewer.desktop"
+ICON_FILES=(
+    "$ICON_ROOT/scalable/apps/capviewer.svg"
+    "$ICON_ROOT/256x256/apps/capviewer.png"
+    "$ICON_ROOT/48x48/apps/capviewer.png"
+)
 
 missing=()
 check_tool()  { command -v "$1" >/dev/null 2>&1 || missing+=("$1"); }
@@ -97,10 +104,23 @@ Type=Application
 Name=CapViewer
 Comment=Low-latency capture card viewer
 Exec=$INSTALLED_BIN
+Icon=capviewer
 Terminal=false
 Categories=AudioVideo;Video;Game;
 StartupNotify=false
 EOF
+}
+
+install_icons() {
+    local src="$REPO_DIR/assets/icons"
+    mkdir -p "$ICON_ROOT/scalable/apps" "$ICON_ROOT/256x256/apps" \
+             "$ICON_ROOT/48x48/apps"
+    install -m 644 "$src/capviewer.svg" "$ICON_ROOT/scalable/apps/capviewer.svg"
+    install -m 644 "$src/capviewer-256.png" "$ICON_ROOT/256x256/apps/capviewer.png"
+    install -m 644 "$src/capviewer-48.png" "$ICON_ROOT/48x48/apps/capviewer.png"
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$ICON_ROOT" >/dev/null 2>&1 || true
+    fi
 }
 
 refresh_desktop_db() {
@@ -113,6 +133,7 @@ do_install() {
     build_if_needed
     mkdir -p "$BIN_DIR"
     install -m 755 "$BINARY" "$INSTALLED_BIN"
+    install_icons
     write_desktop_entry
     refresh_desktop_db
     echo "setup: installed $INSTALLED_BIN"
@@ -121,7 +142,7 @@ do_install() {
 
 do_uninstall() {
     local removed=0
-    for f in "$INSTALLED_BIN" "$DESKTOP_FILE"; do
+    for f in "$INSTALLED_BIN" "$DESKTOP_FILE" "${ICON_FILES[@]}"; do
         if [ -e "$f" ]; then
             rm -f "$f"
             echo "setup: removed $f"
@@ -129,6 +150,9 @@ do_uninstall() {
         fi
     done
     [ "$removed" -eq 1 ] || echo "setup: nothing to remove"
+    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+        gtk-update-icon-cache -f -t "$ICON_ROOT" >/dev/null 2>&1 || true
+    fi
     refresh_desktop_db
     if [ "$PURGE_CONFIG" -eq 1 ] && [ -d "$CONFIG_DIR" ]; then
         rm -rf "$CONFIG_DIR"
