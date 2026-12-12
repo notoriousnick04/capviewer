@@ -55,8 +55,8 @@ std::optional<DeviceInfo> probe_one(const std::string& path) {
 
     DeviceInfo info;
     info.path = path;
-    info.card = reinterpret_cast<const char*>(cap.card);
-    info.driver = reinterpret_cast<const char*>(cap.driver);
+    info.card = fixed_string(reinterpret_cast<const char*>(cap.card), sizeof(cap.card));
+    info.driver = fixed_string(reinterpret_cast<const char*>(cap.driver), sizeof(cap.driver));
 
     for (std::uint32_t fi = 0;; ++fi) {
         v4l2_fmtdesc fmt{};

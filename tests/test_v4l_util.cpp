@@ -34,12 +34,24 @@ void test_invalid() {
     CHECK(capviewer::fourcc_from_string("") == 0u);
 }
 
+void test_fixed_string_unterminated() {
+    const char buf[4] = {'Y', 'U', 'Y', 'V'};
+    CHECK(capviewer::fixed_string(buf, sizeof(buf)) == "YUYV");
+}
+
+void test_fixed_string_stops_at_nul() {
+    const char buf[6] = {'Y', 'U', 'Y', 'V', '\0', 'X'};
+    CHECK(capviewer::fixed_string(buf, sizeof(buf)) == "YUYV");
+}
+
 }  // namespace
 
 int main() {
     test_roundtrip();
     test_known_values();
     test_invalid();
+    test_fixed_string_unterminated();
+    test_fixed_string_stops_at_nul();
 
     if (g_failures == 0) {
         std::puts("test_v4l_util: all checks passed");
