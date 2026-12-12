@@ -34,6 +34,22 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build -j
 ```
 
+## Install
+
+```sh
+./scripts/setup.sh install             # per-user, no sudo
+./scripts/setup.sh install --rebuild   # force a fresh build first
+sudo ./scripts/setup.sh install --system   # /usr/local + /usr/share
+./scripts/setup.sh uninstall           # keeps your config
+./scripts/setup.sh uninstall --purge-config
+```
+
+The default install is per-user: the binary goes to `~/.local/bin/capviewer`
+and a launcher to `~/.local/share/applications/capviewer.desktop`, so
+`capviewer` works from a terminal and shows up in your app menu. The script
+never installs system packages; if a build dependency is missing it lists it
+and exits.
+
 ## Test
 
 ```sh
