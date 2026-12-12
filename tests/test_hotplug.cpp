@@ -91,6 +91,19 @@ void test_reconnected_usb2_card_selects_presentable_mode() {
           sel.device->formats[sel.format_index].fourcc == "YUYV");
 }
 
+// Before the first connection there is no identity to match: any card may
+// start the player, and find_matching picks the first device offered.
+void test_empty_identity_matches_first_card() {
+    const capviewer::CardIdentity none;
+    const capviewer::DeviceInfo webcam =
+        dev("/dev/video0", "USB2.0 HD UVC WebCam: USB2.0 HD", kDriver, {});
+    const capviewer::DeviceInfo card = dev("/dev/video2", kCard, kDriver, {});
+    CHECK(capviewer::matches_identity(webcam, none));
+
+    const std::vector<capviewer::DeviceInfo> devices{webcam, card};
+    CHECK(capviewer::find_matching(devices, none) == &devices[0]);
+}
+
 }  // namespace
 
 int main() {
@@ -98,6 +111,7 @@ int main() {
     test_different_card_or_driver_rejected();
     test_find_matching_picks_card_among_devices();
     test_reconnected_usb2_card_selects_presentable_mode();
+    test_empty_identity_matches_first_card();
 
     if (g_failures == 0) {
         std::puts("test_hotplug: all checks passed");

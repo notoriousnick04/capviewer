@@ -7,6 +7,10 @@ CardIdentity identity_of(const DeviceInfo& device) {
 }
 
 bool matches_identity(const DeviceInfo& candidate, const CardIdentity& wanted) {
+    // No identity yet (first connection): accept the first card offered.
+    if (wanted.card.empty() && wanted.driver.empty()) {
+        return true;
+    }
     return candidate.card == wanted.card && candidate.driver == wanted.driver;
 }
 
