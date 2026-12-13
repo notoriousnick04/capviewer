@@ -17,13 +17,13 @@ int g_failures = 0;
         }                                                                \
     } while (0)
 
-capviewer::CliResult parse(std::initializer_list<const char*> args) {
+phosphor::CliResult parse(std::initializer_list<const char*> args) {
     std::vector<const char*> argv;
-    argv.push_back("capviewer");
+    argv.push_back("phosphor");
     for (const char* a : args) {
         argv.push_back(a);
     }
-    return capviewer::parse_cli(static_cast<int>(argv.size()), argv.data());
+    return phosphor::parse_cli(static_cast<int>(argv.size()), argv.data());
 }
 
 void test_defaults() {

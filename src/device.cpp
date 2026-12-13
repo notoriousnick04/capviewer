@@ -20,7 +20,7 @@
 
 #include "v4l_util.h"
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 // USB link speed in Mbit/s from sysfs. 480 means USB2, which cannot carry
@@ -294,4 +294,4 @@ Selection select_device(const std::vector<DeviceInfo>& devices,
     return best;
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

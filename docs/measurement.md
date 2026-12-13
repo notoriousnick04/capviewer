@@ -15,7 +15,7 @@ for the product claim ("input feels native").
 Run for a fixed window so output is comparable:
 
 ```sh
-./build/capviewer --windowed --seconds 10 --stats --no-config --no-audio
+./build/phosphor --windowed --seconds 10 --stats --no-config --no-audio
 ```
 
 Final line:

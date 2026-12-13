@@ -29,7 +29,7 @@
 #include "tearing-control-v1-client-protocol.h"
 #include "ui.h"
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 struct KeyBridge {
@@ -123,7 +123,7 @@ double percentile(std::vector<double>& values, double p) {
 }
 
 void glfw_error_cb(int code, const char* description) {
-    std::fprintf(stderr, "capviewer: glfw error %d: %s\n", code, description);
+    std::fprintf(stderr, "phosphor: glfw error %d: %s\n", code, description);
 }
 
 void key_cb(GLFWwindow* window, int key, int /*scancode*/, int action, int /*mods*/) {
@@ -361,7 +361,7 @@ bool request_tearing(GLFWwindow* window, TearingState& state) {
 
 int run_viewer(const Selection* selection, const ViewerOptions& options) {
     if (selection != nullptr && selection->device == nullptr) {
-        std::fputs("capviewer: no source selected\n", stderr);
+        std::fputs("phosphor: no source selected\n", stderr);
         return 1;
     }
 
@@ -386,20 +386,20 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
             selection->device->formats[selection->format_index];
         if (chosen.fourcc != "YUYV" && chosen.fourcc != "UYVY") {
             std::fprintf(stderr,
-                         "capviewer: presentation currently handles YUYV/UYVY, not %s.\n"
+                         "phosphor: presentation currently handles YUYV/UYVY, not %s.\n"
                          "          Force one with --format YUYV (MJPG decode is task 6).\n",
                          chosen.fourcc.c_str());
             return 1;
         }
         if (chosen.width % 2 != 0) {
-            std::fputs("capviewer: odd frame width is not supported\n", stderr);
+            std::fputs("phosphor: odd frame width is not supported\n", stderr);
             return 1;
         }
 
         const CaptureConfig cfg{selection->device->path, chosen.fourcc, chosen.width,
                                 chosen.height, chosen.fps};
         if (!capture.open(cfg, err) || !capture.start(err)) {
-            std::fprintf(stderr, "capviewer: %s\n", err.c_str());
+            std::fprintf(stderr, "phosphor: %s\n", err.c_str());
             return 1;
         }
     }
@@ -407,7 +407,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
 
     glfwSetErrorCallback(glfw_error_cb);
     if (glfwInit() == GLFW_FALSE) {
-        std::fputs("capviewer: glfwInit failed (is WAYLAND_DISPLAY set?)\n", stderr);
+        std::fputs("phosphor: glfwInit failed (is WAYLAND_DISPLAY set?)\n", stderr);
         return 1;
     }
 
@@ -424,13 +424,13 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
 
     GLFWwindow* window = nullptr;
     if (options.fullscreen && monitor != nullptr) {
-        window = glfwCreateWindow(mode_w, mode_h, "capviewer", monitor, nullptr);
+        window = glfwCreateWindow(mode_w, mode_h, "Phosphor", monitor, nullptr);
     } else {
-        window = glfwCreateWindow(mode_w * 3 / 4, mode_h * 3 / 4, "capviewer", nullptr,
+        window = glfwCreateWindow(mode_w * 3 / 4, mode_h * 3 / 4, "Phosphor", nullptr,
                                   nullptr);
     }
     if (window == nullptr) {
-        std::fputs("capviewer: could not create a window\n", stderr);
+        std::fputs("phosphor: could not create a window\n", stderr);
         glfwTerminate();
         return 1;
     }
@@ -469,7 +469,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                         : "unavailable (no tearing-control manager)");
 
     // HUD and settings overlay (ImGui). No ini/log files; persistence is the
-    // explicit capviewer.conf written from the overlay.
+    // explicit phosphor.conf written from the overlay.
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
@@ -479,17 +479,17 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
     const bool imgui_platform = ImGui_ImplGlfw_InitForOpenGL(window, true);
     const bool imgui_renderer = ImGui_ImplOpenGL3_Init("#version 300 es");
     if (!imgui_platform || !imgui_renderer) {
-        std::fputs("capviewer: HUD unavailable (ImGui init failed)\n", stderr);
+        std::fputs("phosphor: HUD unavailable (ImGui init failed)\n", stderr);
         bridge.imgui_ready = false;
         ui.hud_visible = false;
         ui.settings_open = false;
     } else if (!ui_init()) {
-        std::fputs("capviewer: pixel font unavailable, using default font\n", stderr);
+        std::fputs("phosphor: pixel font unavailable, using default font\n", stderr);
     }
 
     const GLuint program = link_program(err);
     if (program == 0) {
-        std::fprintf(stderr, "capviewer: %s\n", err.c_str());
+        std::fprintf(stderr, "phosphor: %s\n", err.c_str());
         ImGui_ImplOpenGL3_Shutdown();
         ImGui_ImplGlfw_Shutdown();
         ImGui::DestroyContext();
@@ -597,7 +597,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 audio_start_failed = true;
                 last_audio_retry = mono_now();
                 set_status("AUDIO FAIL");
-                std::fprintf(stderr, "capviewer: audio: %s\n", audio_err.c_str());
+                std::fprintf(stderr, "phosphor: audio: %s\n", audio_err.c_str());
             }
         } else if (!audio_desired && audio.running()) {
             audio.stop();
@@ -649,7 +649,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                         set_status("CARD SAVED");
                     } else {
                         set_status("SAVE FAILED");
-                        std::fprintf(stderr, "capviewer: config: %s\n",
+                        std::fprintf(stderr, "phosphor: config: %s\n",
                                      save_err.c_str());
                     }
                 }
@@ -669,7 +669,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 set_status("SAVED");
             } else {
                 set_status("SAVE FAILED");
-                std::fprintf(stderr, "capviewer: config: %s\n", save_err.c_str());
+                std::fprintf(stderr, "phosphor: config: %s\n", save_err.c_str());
             }
         }
         if (command == UiCommand::SaveAndClose) {
@@ -683,7 +683,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         if (state != StreamState::Playing) {
             return;
         }
-        std::fprintf(stderr, "capviewer: capture lost — waiting for card\n");
+        std::fprintf(stderr, "phosphor: capture lost — waiting for card\n");
         capture.stop();
         audio.stop();
         audio_start_failed = false;
@@ -703,7 +703,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         const CaptureConfig cfg{match.path, cf.fourcc, cf.width, cf.height, cf.fps};
         std::string reopen_err;
         if (!capture.open(cfg, reopen_err) || !capture.start(reopen_err)) {
-            std::fprintf(stderr, "capviewer: %s\n", reopen_err.c_str());
+            std::fprintf(stderr, "phosphor: %s\n", reopen_err.c_str());
             capture.stop();
             return false;
         }
@@ -798,7 +798,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 ++incomplete_frames;
                 if (incomplete_frames == 1 || incomplete_frames % 120 == 0) {
                     std::fprintf(stderr,
-                                 "capviewer: incomplete frame (%zu of %zu bytes), "
+                                 "phosphor: incomplete frame (%zu of %zu bytes), "
                                  "dropped\n",
                                  frame.bytes, expected_bytes);
                 }
@@ -1006,7 +1006,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
         }
 
         if (got_frame && !capture.release(frame, frame_err)) {
-            std::fprintf(stderr, "capviewer: %s\n", frame_err.c_str());
+            std::fprintf(stderr, "phosphor: %s\n", frame_err.c_str());
             on_stream_loss();
         }
 
@@ -1034,7 +1034,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 if (re.device != nullptr) {
                     const FormatCandidate& cf = re.device->formats[re.format_index];
                     std::fprintf(stderr,
-                                 "capviewer: stream unhealthy (%llu incomplete frames); "
+                                 "phosphor: stream unhealthy (%llu incomplete frames); "
                                  "stepping down to %s %ux%u @%.1f\n",
                                  incomplete_frames, cf.fourcc.c_str(), cf.width, cf.height,
                                  cf.fps);
@@ -1048,7 +1048,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                     }
                 } else {
                     std::fprintf(stderr,
-                                 "capviewer: stream unhealthy and no lower mode left\n");
+                                 "phosphor: stream unhealthy and no lower mode left\n");
                 }
             }
         }
@@ -1065,7 +1065,7 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
                 const FormatCandidate same{actual.fourcc, actual.width, actual.height,
                                            actual.fps};
                 std::fprintf(stderr,
-                             "capviewer: stream stuck (%llu incomplete frames); reopening "
+                             "phosphor: stream stuck (%llu incomplete frames); reopening "
                              "%s %ux%u @%.1f\n",
                              incomplete_frames, same.fourcc.c_str(), same.width,
                              same.height, same.fps);
@@ -1132,4 +1132,4 @@ int run_viewer(const Selection* selection, const ViewerOptions& options) {
     return 0;
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

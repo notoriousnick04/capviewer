@@ -1,8 +1,8 @@
 <div align="center">
 
-<img src="assets/icons/capviewer-256.png" width="120" alt="capviewer icon"/>
+<img src="assets/icons/phosphor-256.png" width="120" alt="phosphor icon"/>
 
-# capviewer
+# Phosphor
 
 **Low-latency Linux capture-card viewer.**
 
@@ -17,7 +17,7 @@ Play a console through a capture card on your PC with the feel of a real monitor
 
 ---
 
-`capviewer` captures from a V4L2 device and presents frames with a minimal
+`phosphor` captures from a V4L2 device and presents frames with a minimal
 EGL/OpenGL ES path aimed at keeping added latency close to one frame. It is
 built for playing a console through a capture card where input feel matters.
 
@@ -90,7 +90,7 @@ ctest --test-dir build --output-on-failure
 ## Run
 
 ```sh
-./build/capviewer
+./build/phosphor
 ```
 
 The first launch shows the device picker. Pick your capture card with
@@ -117,7 +117,7 @@ card, even if it is unplugged.
 | `--audio-capture D` | ALSA capture device |
 | `--audio-playback D` | ALSA playback device |
 
-See `./build/capviewer --help` for the full list.
+See `./build/phosphor --help` for the full list.
 
 ## Controls
 
@@ -147,8 +147,8 @@ The mouse cursor auto-hides after inactivity and reappears on movement.
 
 ## Config
 
-Settings live in `$XDG_CONFIG_HOME/capviewer/capviewer.conf` (usually
-`~/.config/capviewer/capviewer.conf`) and are saved only on explicit save
+Settings live in `$XDG_CONFIG_HOME/phosphor/phosphor.conf` (usually
+`~/.config/phosphor/phosphor.conf`) and are saved only on explicit save
 (`S` or `SAVE & CLOSE`). Use `--no-config` to disable loading/saving.
 
 The remembered capture card is stored there as `preferred_card`.

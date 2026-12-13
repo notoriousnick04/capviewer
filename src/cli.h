@@ -3,7 +3,7 @@
 #include <optional>
 #include <string>
 
-namespace capviewer {
+namespace phosphor {
 
 // Everything the CLI can influence. Empty/zero means "let autodetect decide".
 struct CliOptions {
@@ -45,4 +45,4 @@ std::string usage();
 // Project version, from the CMake project() version.
 std::string version_string();
 
-}  // namespace capviewer
+}  // namespace phosphor

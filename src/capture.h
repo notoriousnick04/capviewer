@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace capviewer {
+namespace phosphor {
 
 struct CaptureConfig {
     std::string device;
@@ -62,4 +62,4 @@ private:
     bool have_sequence_ = false;
 };
 
-}  // namespace capviewer
+}  // namespace phosphor

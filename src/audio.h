@@ -8,7 +8,7 @@
 #include "settings.h"
 #include "spsc_ring.h"
 
-namespace capviewer {
+namespace phosphor {
 
 // Low-latency audio bridge: capture the capture-card's UAC stream and play it
 // on the default sink. Capture and playback each run on their own thread; the
@@ -64,4 +64,4 @@ private:
     std::string last_error_;
 };
 
-}  // namespace capviewer
+}  // namespace phosphor

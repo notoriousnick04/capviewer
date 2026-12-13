@@ -18,13 +18,13 @@ int g_failures = 0;
         }                                                                \
     } while (0)
 
-capviewer::FormatCandidate fmt(const char* fourcc, int w, int h, double fps) {
-    return capviewer::FormatCandidate{fourcc, static_cast<std::uint32_t>(w),
+phosphor::FormatCandidate fmt(const char* fourcc, int w, int h, double fps) {
+    return phosphor::FormatCandidate{fourcc, static_cast<std::uint32_t>(w),
                                       static_cast<std::uint32_t>(h), fps};
 }
 
-int score(const capviewer::FormatCandidate& c, int display_width = 1920) {
-    return capviewer::score_format(c, display_width).score;
+int score(const phosphor::FormatCandidate& c, int display_width = 1920) {
+    return phosphor::score_format(c, display_width).score;
 }
 
 void test_fps_dominates() {
@@ -32,9 +32,9 @@ void test_fps_dominates() {
     CHECK(score(fmt("YUYV", 1920, 1080, 30.0)) == 400);
 
     // 60fps MJPG beats 30fps uncompressed: fps is the hard floor.
-    std::vector<capviewer::FormatCandidate> c = {fmt("YUYV", 1920, 1080, 30.0),
+    std::vector<phosphor::FormatCandidate> c = {fmt("YUYV", 1920, 1080, 30.0),
                                                  fmt("MJPG", 1920, 1080, 60.0)};
-    CHECK(capviewer::choose_best(c, 1920) == 1);
+    CHECK(phosphor::choose_best(c, 1920) == 1);
     CHECK(score(c[1]) == 960);
 }
 
@@ -43,9 +43,9 @@ void test_format_penalties() {
     CHECK(score(fmt("H264", 1920, 1080, 30.0)) == 150);
     CHECK(score(fmt("RGB3", 1920, 1080, 60.0)) == 990);
     // Uncompressed beats MJPG at the same fps.
-    std::vector<capviewer::FormatCandidate> c = {fmt("MJPG", 1920, 1080, 60.0),
+    std::vector<phosphor::FormatCandidate> c = {fmt("MJPG", 1920, 1080, 60.0),
                                                  fmt("YUYV", 1920, 1080, 60.0)};
-    CHECK(capviewer::choose_best(c, 1920) == 1);
+    CHECK(phosphor::choose_best(c, 1920) == 1);
 }
 
 void test_resolution_penalties() {
@@ -61,24 +61,24 @@ void test_unknown_fps_is_conservative() {
 }
 
 void test_tiebreak_prefers_larger_area() {
-    std::vector<capviewer::FormatCandidate> c = {fmt("YUYV", 1920, 1080, 60.0),
+    std::vector<phosphor::FormatCandidate> c = {fmt("YUYV", 1920, 1080, 60.0),
                                                  fmt("YUYV", 2560, 1440, 60.0)};
-    CHECK(capviewer::choose_best(c, 2560) == 1);
+    CHECK(phosphor::choose_best(c, 2560) == 1);
 }
 
 void test_empty() {
-    CHECK(capviewer::choose_best({}, 1920) == capviewer::kNoIndex);
+    CHECK(phosphor::choose_best({}, 1920) == phosphor::kNoIndex);
 }
 
 void test_webcam_surrogate() {
     // What the attached webcam actually advertises: 720p MJPG@30 wins over
     // 720p YUYV@10 and 640x480 YUYV@30.
-    std::vector<capviewer::FormatCandidate> c = {
+    std::vector<phosphor::FormatCandidate> c = {
         fmt("MJPG", 1280, 720, 30.0),
         fmt("YUYV", 1280, 720, 10.0),
         fmt("YUYV", 640, 480, 30.0),
     };
-    CHECK(capviewer::choose_best(c, 1920) == 0);
+    CHECK(phosphor::choose_best(c, 1920) == 0);
     CHECK(score(c[0]) == 360);
     CHECK(score(c[1]) == 0);
     CHECK(score(c[2]) == 100);

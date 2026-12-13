@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install or uninstall capviewer for the current user (or system-wide).
+# Install or uninstall phosphor for the current user (or system-wide).
 #
 #   ./scripts/setup.sh install   [--system] [--rebuild]
 #   ./scripts/setup.sh uninstall [--system] [--purge-config]
@@ -14,7 +14,7 @@
 set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-BINARY="$REPO_DIR/build/capviewer"
+BINARY="$REPO_DIR/build/phosphor"
 
 SYSTEM=0
 REBUILD=0
@@ -46,19 +46,19 @@ if [ "$SYSTEM" -eq 1 ]; then
     BIN_DIR="/usr/local/bin"
     APPS_DIR="/usr/share/applications"
     ICON_ROOT="/usr/share/icons/hicolor"
-    CONFIG_DIR="${XDG_CONFIG_HOME:-/root/.config}/capviewer"
+    CONFIG_DIR="${XDG_CONFIG_HOME:-/root/.config}/phosphor"
 else
     BIN_DIR="$HOME/.local/bin"
     APPS_DIR="${XDG_DATA_HOME:-$HOME/.local/share}/applications"
     ICON_ROOT="${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor"
-    CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/capviewer"
+    CONFIG_DIR="${XDG_CONFIG_HOME:-$HOME/.config}/phosphor"
 fi
-INSTALLED_BIN="$BIN_DIR/capviewer"
-DESKTOP_FILE="$APPS_DIR/capviewer.desktop"
+INSTALLED_BIN="$BIN_DIR/phosphor"
+DESKTOP_FILE="$APPS_DIR/phosphor.desktop"
 ICON_FILES=(
-    "$ICON_ROOT/scalable/apps/capviewer.svg"
-    "$ICON_ROOT/256x256/apps/capviewer.png"
-    "$ICON_ROOT/48x48/apps/capviewer.png"
+    "$ICON_ROOT/scalable/apps/phosphor.svg"
+    "$ICON_ROOT/256x256/apps/phosphor.png"
+    "$ICON_ROOT/48x48/apps/phosphor.png"
 )
 
 missing=()
@@ -91,7 +91,7 @@ build_if_needed() {
         return
     fi
     check_build_deps
-    echo "setup: building capviewer (Release)..."
+    echo "setup: building phosphor (Release)..."
     cmake -S "$REPO_DIR" -B "$REPO_DIR/build" -DCMAKE_BUILD_TYPE=Release
     cmake --build "$REPO_DIR/build" -j"$(nproc)"
 }
@@ -101,10 +101,10 @@ write_desktop_entry() {
     cat > "$DESKTOP_FILE" <<EOF
 [Desktop Entry]
 Type=Application
-Name=CapViewer
+Name=Phosphor
 Comment=Low-latency capture card viewer
 Exec=$INSTALLED_BIN
-Icon=capviewer
+Icon=phosphor
 Terminal=false
 Categories=AudioVideo;Video;Game;
 StartupNotify=false
@@ -115,9 +115,9 @@ install_icons() {
     local src="$REPO_DIR/assets/icons"
     mkdir -p "$ICON_ROOT/scalable/apps" "$ICON_ROOT/256x256/apps" \
              "$ICON_ROOT/48x48/apps"
-    install -m 644 "$src/capviewer.svg" "$ICON_ROOT/scalable/apps/capviewer.svg"
-    install -m 644 "$src/capviewer-256.png" "$ICON_ROOT/256x256/apps/capviewer.png"
-    install -m 644 "$src/capviewer-48.png" "$ICON_ROOT/48x48/apps/capviewer.png"
+    install -m 644 "$src/phosphor.svg" "$ICON_ROOT/scalable/apps/phosphor.svg"
+    install -m 644 "$src/phosphor-256.png" "$ICON_ROOT/256x256/apps/phosphor.png"
+    install -m 644 "$src/phosphor-48.png" "$ICON_ROOT/48x48/apps/phosphor.png"
     if command -v gtk-update-icon-cache >/dev/null 2>&1; then
         gtk-update-icon-cache -f -t "$ICON_ROOT" >/dev/null 2>&1 || true
     fi

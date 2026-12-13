@@ -5,7 +5,7 @@
 #include <cstddef>
 #include <vector>
 
-namespace capviewer {
+namespace phosphor {
 
 // Bounded sample window for session statistics. The present loop produces one
 // sample per frame; keeping all of them for the whole session would grow
@@ -69,4 +69,4 @@ private:
     double sum_ = 0.0;
 };
 
-}  // namespace capviewer
+}  // namespace phosphor

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-namespace capviewer {
+namespace phosphor {
 
 // What to do when frame completeness stays bad for a whole window.
 enum class RecoveryAction { StepDown, Reopen };
@@ -38,4 +38,4 @@ private:
     double delay_ = kInitialSeconds;
 };
 
-}  // namespace capviewer
+}  // namespace phosphor

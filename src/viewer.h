@@ -5,7 +5,7 @@
 #include "device.h"
 #include "settings.h"
 
-namespace capviewer {
+namespace phosphor {
 
 struct ViewerOptions {
     bool fullscreen = true;
@@ -35,4 +35,4 @@ struct ViewerOptions {
 // Returns a process exit code.
 int run_viewer(const Selection* selection, const ViewerOptions& options);
 
-}  // namespace capviewer
+}  // namespace phosphor

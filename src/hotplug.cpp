@@ -1,6 +1,6 @@
 #include "hotplug.h"
 
-namespace capviewer {
+namespace phosphor {
 
 CardIdentity identity_of(const DeviceInfo& device) {
     return CardIdentity{device.card, device.driver};
@@ -24,4 +24,4 @@ const DeviceInfo* find_matching(const std::vector<DeviceInfo>& devices,
     return nullptr;
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

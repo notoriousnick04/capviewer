@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace capviewer {
+namespace phosphor {
 
 inline constexpr std::size_t kNoIndex = static_cast<std::size_t>(-1);
 
@@ -30,4 +30,4 @@ ScoreResult score_format(const FormatCandidate& fmt, int display_width);
 std::size_t choose_best(const std::vector<FormatCandidate>& candidates,
                         int display_width);
 
-}  // namespace capviewer
+}  // namespace phosphor

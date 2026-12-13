@@ -2,7 +2,7 @@
 
 #include <cstddef>
 
-namespace capviewer {
+namespace phosphor {
 
 // Watches frame completeness over a time window and decides when the capture
 // mode is too expensive for the link (e.g. 1080p60 over USB2 delivers mostly
@@ -61,4 +61,4 @@ private:
     bool requested_ = false;
 };
 
-}  // namespace capviewer
+}  // namespace phosphor

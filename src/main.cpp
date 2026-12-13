@@ -25,12 +25,12 @@ double mono_now() {
     return static_cast<double>(ts.tv_sec) + static_cast<double>(ts.tv_nsec) / 1e9;
 }
 
-bool presentable(const capviewer::FormatCandidate& f) {
+bool presentable(const phosphor::FormatCandidate& f) {
     return f.fourcc == "YUYV" || f.fourcc == "UYVY";
 }
 
-void print_list(const std::vector<capviewer::DeviceInfo>& devices) {
-    for (const capviewer::DeviceInfo& d : devices) {
+void print_list(const std::vector<phosphor::DeviceInfo>& devices) {
+    for (const phosphor::DeviceInfo& d : devices) {
         const std::string speed_note =
             d.usb_speed.empty() ? std::string() : "  usb " + d.usb_speed + " Mbit/s";
         std::printf("%s  %s [%s]%s\n", d.path.c_str(), d.card.c_str(), d.driver.c_str(),
@@ -38,7 +38,7 @@ void print_list(const std::vector<capviewer::DeviceInfo>& devices) {
 
         // Mark the best mode the viewer can actually present, so --list agrees
         // with what autodetect selects for normal playback.
-        std::vector<capviewer::FormatCandidate> displayable;
+        std::vector<phosphor::FormatCandidate> displayable;
         std::vector<std::size_t> index_map;
         for (std::size_t i = 0; i < d.formats.size(); ++i) {
             if (presentable(d.formats[i])) {
@@ -46,14 +46,14 @@ void print_list(const std::vector<capviewer::DeviceInfo>& devices) {
                 index_map.push_back(i);
             }
         }
-        const std::size_t best_local = capviewer::choose_best(displayable, kDisplayWidth);
-        const std::size_t best = best_local == capviewer::kNoIndex
-                                     ? capviewer::kNoIndex
+        const std::size_t best_local = phosphor::choose_best(displayable, kDisplayWidth);
+        const std::size_t best = best_local == phosphor::kNoIndex
+                                     ? phosphor::kNoIndex
                                      : index_map[best_local];
 
         for (std::size_t i = 0; i < d.formats.size(); ++i) {
-            const capviewer::FormatCandidate& f = d.formats[i];
-            const capviewer::ScoreResult s = capviewer::score_format(f, kDisplayWidth);
+            const phosphor::FormatCandidate& f = d.formats[i];
+            const phosphor::ScoreResult s = phosphor::score_format(f, kDisplayWidth);
             std::printf("  %s %4ux%-4u @%5.1f  score=%4d  (%s)%s%s\n", f.fourcc.c_str(),
                         f.width, f.height, f.fps, s.score, s.reason.c_str(),
                         i == best ? "  <- best" : "",
@@ -63,7 +63,7 @@ void print_list(const std::vector<capviewer::DeviceInfo>& devices) {
     }
 }
 
-std::string describe_filter(const capviewer::FormatFilter& f) {
+std::string describe_filter(const phosphor::FormatFilter& f) {
     std::string s;
     if (!f.fourcc.empty()) {
         s += " format=" + f.fourcc;
@@ -78,18 +78,18 @@ std::string describe_filter(const capviewer::FormatFilter& f) {
 }
 
 // Task 3: prove frames flow at source rate before any pixels are presented.
-int run_headless(const capviewer::Selection& sel, int frame_count) {
-    const capviewer::FormatCandidate& f = sel.device->formats[sel.format_index];
-    const capviewer::CaptureConfig cfg{sel.device->path, f.fourcc, f.width, f.height, f.fps};
+int run_headless(const phosphor::Selection& sel, int frame_count) {
+    const phosphor::FormatCandidate& f = sel.device->formats[sel.format_index];
+    const phosphor::CaptureConfig cfg{sel.device->path, f.fourcc, f.width, f.height, f.fps};
 
-    capviewer::Capture capture;
+    phosphor::Capture capture;
     std::string err;
     if (!capture.open(cfg, err) || !capture.start(err)) {
-        std::fprintf(stderr, "capviewer: %s\n", err.c_str());
+        std::fprintf(stderr, "phosphor: %s\n", err.c_str());
         return 1;
     }
 
-    const capviewer::CaptureConfig& actual = capture.config();
+    const phosphor::CaptureConfig& actual = capture.config();
     std::printf("capturing %s %ux%u @%.1f on %s — %d frames\n", actual.fourcc.c_str(),
                 actual.width, actual.height, actual.fps, actual.device.c_str(), frame_count);
 
@@ -101,11 +101,11 @@ int run_headless(const capviewer::Selection& sel, int frame_count) {
     double delay_max = 0.0;
 
     while (got < frame_count) {
-        capviewer::Frame frame;
+        phosphor::Frame frame;
         std::string frame_err;
         if (!capture.next_frame(1000, frame, frame_err)) {
             if (!frame_err.empty()) {
-                std::fprintf(stderr, "capviewer: %s\n", frame_err.c_str());
+                std::fprintf(stderr, "phosphor: %s\n", frame_err.c_str());
                 break;
             }
             continue;
@@ -122,7 +122,7 @@ int run_headless(const capviewer::Selection& sel, int frame_count) {
 
         std::string release_err;
         if (!capture.release(frame, release_err)) {
-            std::fprintf(stderr, "capviewer: %s\n", release_err.c_str());
+            std::fprintf(stderr, "phosphor: %s\n", release_err.c_str());
             break;
         }
         ++got;
@@ -143,26 +143,26 @@ int run_headless(const capviewer::Selection& sel, int frame_count) {
 }  // namespace
 
 int main(int argc, char** argv) {
-    const capviewer::CliResult parsed = capviewer::parse_cli(argc, argv);
+    const phosphor::CliResult parsed = phosphor::parse_cli(argc, argv);
     if (!parsed.options) {
-        std::fprintf(stderr, "capviewer: %s\n\n%s", parsed.error.c_str(),
-                     capviewer::usage().c_str());
+        std::fprintf(stderr, "phosphor: %s\n\n%s", parsed.error.c_str(),
+                     phosphor::usage().c_str());
         return 2;
     }
 
-    const capviewer::CliOptions& o = *parsed.options;
+    const phosphor::CliOptions& o = *parsed.options;
     if (o.help) {
-        std::fputs(capviewer::usage().c_str(), stdout);
+        std::fputs(phosphor::usage().c_str(), stdout);
         return 0;
     }
     if (o.version) {
-        std::printf("capviewer %s\n", capviewer::version_string().c_str());
+        std::printf("phosphor %s\n", phosphor::version_string().c_str());
         return 0;
     }
 
-    const capviewer::ProbeResult probe = capviewer::probe_devices();
+    const phosphor::ProbeResult probe = phosphor::probe_devices();
     if (probe.devices.empty() && (o.list || o.frames > 0)) {
-        std::fputs("capviewer: no capture devices found\n", stderr);
+        std::fputs("phosphor: no capture devices found\n", stderr);
         for (const std::string& w : probe.warnings) {
             std::fprintf(stderr, "  %s\n", w.c_str());
         }
@@ -175,19 +175,19 @@ int main(int argc, char** argv) {
         return 0;
     }
 
-    std::vector<capviewer::DeviceInfo> candidates = probe.devices;
+    std::vector<phosphor::DeviceInfo> candidates = probe.devices;
     if (!o.card.empty()) {
         candidates.erase(
             std::remove_if(candidates.begin(), candidates.end(),
-                           [&](const capviewer::DeviceInfo& d) {
-                               return !capviewer::matches_card_name(d.card, o.card);
+                           [&](const phosphor::DeviceInfo& d) {
+                               return !phosphor::matches_card_name(d.card, o.card);
                            }),
             candidates.end());
     }
     if (!o.device.empty()) {
         candidates.erase(
             std::remove_if(candidates.begin(), candidates.end(),
-                           [&](const capviewer::DeviceInfo& d) { return d.path != o.device; }),
+                           [&](const phosphor::DeviceInfo& d) { return d.path != o.device; }),
             candidates.end());
     }
 
@@ -195,25 +195,25 @@ int main(int argc, char** argv) {
     // only display packed YUYV/UYVY. Filter for the normal playback path so
     // autodetect never selects a mode the viewer would immediately reject.
     if (o.frames == 0) {
-        capviewer::keep_presentable_formats(candidates);
+        phosphor::keep_presentable_formats(candidates);
         // On a USB2 link uncompressed 1080p60 cannot fit; prefer a mode the
         // link can carry instead of starting at the top and dropping frames.
-        for (capviewer::DeviceInfo& d : candidates) {
-            capviewer::prefer_link_fitting_formats(d);
+        for (phosphor::DeviceInfo& d : candidates) {
+            phosphor::prefer_link_fitting_formats(d);
         }
     }
 
-    const capviewer::FormatFilter filter{o.fourcc, o.width, o.height, o.fps};
-    const capviewer::Selection sel =
-        capviewer::select_device(candidates, filter, kDisplayWidth);
+    const phosphor::FormatFilter filter{o.fourcc, o.width, o.height, o.fps};
+    const phosphor::Selection sel =
+        phosphor::select_device(candidates, filter, kDisplayWidth);
     if (sel.device == nullptr && o.frames > 0) {
-        std::fprintf(stderr, "capviewer: no format matches%s. Try --list.\n",
+        std::fprintf(stderr, "phosphor: no format matches%s. Try --list.\n",
                      describe_filter(filter).c_str());
         return 1;
     }
 
     if (sel.device != nullptr) {
-        const capviewer::FormatCandidate& f = sel.device->formats[sel.format_index];
+        const phosphor::FormatCandidate& f = sel.device->formats[sel.format_index];
         std::printf("selected %s \"%s\" %s %ux%u @%.1f  score=%d\n",
                     sel.device->path.c_str(), sel.device->card.c_str(),
                     f.fourcc.c_str(), f.width, f.height, f.fps, sel.score);
@@ -223,15 +223,16 @@ int main(int argc, char** argv) {
         return run_headless(sel, o.frames);
     }
 
-    capviewer::Settings settings;
+    phosphor::Settings settings;
     const std::string config_path =
-        o.no_config ? std::string() : capviewer::config_path();
+        o.no_config ? std::string() : phosphor::config_path();
     if (!config_path.empty()) {
+        const std::string load_path = phosphor::config_path_for_load();
         std::string cfg_err;
-        if (capviewer::load_settings(config_path, settings, cfg_err)) {
-            std::printf("settings: %s\n", config_path.c_str());
+        if (phosphor::load_settings(load_path, settings, cfg_err)) {
+            std::printf("settings: %s\n", load_path.c_str());
         } else if (!cfg_err.empty()) {
-            std::fprintf(stderr, "capviewer: config: %s\n", cfg_err.c_str());
+            std::fprintf(stderr, "phosphor: config: %s\n", cfg_err.c_str());
         }
     }
 
@@ -247,9 +248,9 @@ int main(int argc, char** argv) {
     if (!o.audio_playback.empty()) {
         settings.audio_playback = o.audio_playback;
     }
-    capviewer::clamp_settings(settings);
+    phosphor::clamp_settings(settings);
 
-    capviewer::ViewerOptions vo;
+    phosphor::ViewerOptions vo;
     vo.fullscreen = o.fullscreen;
     vo.full_range = o.full_range;
     vo.stats = o.stats;
@@ -260,5 +261,5 @@ int main(int argc, char** argv) {
     vo.device_path = o.device;
     vo.card_filter = !o.card.empty() ? o.card : settings.preferred_card;
     vo.config_path = config_path;
-    return capviewer::run_viewer(sel.device != nullptr ? &sel : nullptr, vo);
+    return phosphor::run_viewer(sel.device != nullptr ? &sel : nullptr, vo);
 }

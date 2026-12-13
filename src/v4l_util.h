@@ -6,7 +6,7 @@
 #include <string>
 #include <sys/ioctl.h>
 
-namespace capviewer {
+namespace phosphor {
 
 // ioctl that retries on EINTR, like every V4L2 sample ever written.
 inline int v4l2_ioctl(int fd, unsigned long request, void* arg) {
@@ -47,4 +47,4 @@ inline std::uint32_t fourcc_from_string(const std::string& s) {
            (static_cast<std::uint32_t>(static_cast<unsigned char>(s[3])) << 24);
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

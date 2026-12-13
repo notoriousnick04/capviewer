@@ -11,7 +11,7 @@
 #include <system_error>
 #include <utility>
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 std::string trim(const std::string& s) {
@@ -65,23 +65,46 @@ bool parse_bool(const std::string& s, bool& out) {
 
 }  // namespace
 
-std::string config_path() {
+namespace {
+
+std::string config_base() {
     // XDG_CONFIG_HOME and HOME are required to be absolute; a relative value
     // would make the config path depend on the current working directory.
     const char* const xdg = std::getenv("XDG_CONFIG_HOME");
     const char* const home = std::getenv("HOME");
     const bool xdg_ok = xdg != nullptr && xdg[0] == '/' && xdg[1] != '\0';
     const bool home_ok = home != nullptr && home[0] == '/' && home[1] != '\0';
-
-    std::string base;
     if (xdg_ok) {
-        base = xdg;
-    } else if (home_ok) {
-        base = std::string(home) + "/.config";
-    } else {
-        return {};
+        return xdg;
     }
-    return base + "/capviewer/capviewer.conf";
+    if (home_ok) {
+        return std::string(home) + "/.config";
+    }
+    return {};
+}
+
+}  // namespace
+
+std::string config_path() {
+    const std::string base = config_base();
+    return base.empty() ? std::string() : base + "/phosphor/phosphor.conf";
+}
+
+std::string legacy_config_path() {
+    const std::string base = config_base();
+    return base.empty() ? std::string() : base + "/capviewer/capviewer.conf";
+}
+
+std::string config_path_for_load() {
+    const std::string path = config_path();
+    if (path.empty() || std::filesystem::exists(path)) {
+        return path;
+    }
+    const std::string legacy = legacy_config_path();
+    if (!legacy.empty() && std::filesystem::exists(legacy)) {
+        return legacy;
+    }
+    return path;
 }
 
 bool parse_settings(const std::string& text, Settings& settings, std::string& err) {
@@ -144,7 +167,7 @@ std::string serialize_settings(const Settings& s) {
     std::ostringstream out;
     out.setf(std::ios::fixed);
     out.precision(4);
-    out << "# capviewer settings\n";
+    out << "# phosphor settings\n";
     out << "saturation = " << s.saturation << '\n';
     out << "brightness = " << s.brightness << '\n';
     out << "contrast = " << s.contrast << '\n';
@@ -228,4 +251,4 @@ bool save_settings(const std::string& path, const Settings& settings, std::strin
     return true;
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

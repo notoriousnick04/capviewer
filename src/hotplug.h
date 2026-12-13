@@ -5,7 +5,7 @@
 
 #include "device.h"
 
-namespace capviewer {
+namespace phosphor {
 
 // Stable identity of a capture card. Deliberately excludes /dev/videoN and
 // bus_info, both of which change when the card re-enumerates on another port.
@@ -21,4 +21,4 @@ bool matches_identity(const DeviceInfo& candidate, const CardIdentity& wanted);
 const DeviceInfo* find_matching(const std::vector<DeviceInfo>& devices,
                                 const CardIdentity& wanted);
 
-}  // namespace capviewer
+}  // namespace phosphor

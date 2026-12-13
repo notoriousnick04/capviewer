@@ -4,7 +4,7 @@
 #include <cmath>
 #include <string>
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 // 0 = uncompressed YUV, 1 = RGB, 2 = MJPG, 3 = other, 4 = compressed video.
@@ -128,4 +128,4 @@ std::size_t choose_best(const std::vector<FormatCandidate>& candidates,
     return best;
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

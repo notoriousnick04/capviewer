@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "settings.h"
@@ -23,7 +24,7 @@ int g_failures = 0;
     } while (0)
 
 void test_parse_and_clamp() {
-    capviewer::Settings s;
+    phosphor::Settings s;
     std::string err;
     const std::string text =
         "# comment\n"
@@ -40,7 +41,7 @@ void test_parse_and_clamp() {
         "preferred_card = USB3 Video\n"
         "unknown_future_key = whatever\n";
 
-    CHECK(capviewer::parse_settings(text, s, err));
+    CHECK(phosphor::parse_settings(text, s, err));
     CHECK(err.empty());
     CHECK(s.saturation > 1.249f && s.saturation < 1.251f);
     CHECK(s.brightness < -0.099f && s.brightness > -0.101f);
@@ -55,24 +56,24 @@ void test_parse_and_clamp() {
 }
 
 void test_bad_input() {
-    capviewer::Settings s;
+    phosphor::Settings s;
     s.saturation = 0.7f;
     std::string err;
 
-    CHECK(!capviewer::parse_settings("saturation 1.2\n", s, err));
+    CHECK(!phosphor::parse_settings("saturation 1.2\n", s, err));
     CHECK(!err.empty());
     CHECK(s.saturation > 0.699f && s.saturation < 0.701f);  // untouched
 
     // Malformed values are ignored, not fatal.
-    CHECK(capviewer::parse_settings("saturation = banana\n", s, err));
+    CHECK(phosphor::parse_settings("saturation = banana\n", s, err));
     CHECK(s.saturation > 0.699f && s.saturation < 0.701f);
 
-    CHECK(capviewer::parse_settings("audio_offset_ms = -20\n", s, err));
+    CHECK(phosphor::parse_settings("audio_offset_ms = -20\n", s, err));
     CHECK(s.audio_offset_ms == 0);
 }
 
 void test_roundtrip() {
-    capviewer::Settings in;
+    phosphor::Settings in;
     in.saturation = 0.85f;
     in.brightness = 0.12f;
     in.contrast = 1.30f;
@@ -84,14 +85,14 @@ void test_roundtrip() {
     in.audio_playback = "default";
     in.preferred_card = "USB3 Video: USB3 Video";
 
-    const std::string text = capviewer::serialize_settings(in);
+    const std::string text = phosphor::serialize_settings(in);
     CHECK(text.find("saturation = 0.8500") != std::string::npos);
     CHECK(text.find("audio_offset_ms = 85") != std::string::npos);
     CHECK(text.find("preferred_card = USB3 Video: USB3 Video") != std::string::npos);
 
-    capviewer::Settings out;
+    phosphor::Settings out;
     std::string err;
-    CHECK(capviewer::parse_settings(text, out, err));
+    CHECK(phosphor::parse_settings(text, out, err));
     CHECK(out.theme == in.theme);
     CHECK(!out.audio_enabled);
     CHECK(out.audio_offset_ms == in.audio_offset_ms);
@@ -104,12 +105,12 @@ void test_roundtrip() {
 void test_save_load() {
     const std::filesystem::path root =
         std::filesystem::temp_directory_path() /
-        ("capviewer-test-" + std::to_string(static_cast<long>(::getpid())));
-    const std::filesystem::path path = root / "nested" / "capviewer.conf";
+        ("phosphor-test-" + std::to_string(static_cast<long>(::getpid())));
+    const std::filesystem::path path = root / "nested" / "phosphor.conf";
     std::error_code ec;
     std::filesystem::remove_all(root, ec);
 
-    capviewer::Settings in;
+    phosphor::Settings in;
     in.saturation = 1.4f;
     in.brightness = -0.25f;
     in.theme = 1;
@@ -117,14 +118,14 @@ void test_save_load() {
     in.audio_offset_ms = 140;
 
     std::string err;
-    CHECK(capviewer::save_settings(path.string(), in, err));
+    CHECK(phosphor::save_settings(path.string(), in, err));
     CHECK(err.empty());
     CHECK(std::filesystem::exists(path));
     CHECK(!std::filesystem::exists(path.string() + ".tmp"));
 
-    capviewer::Settings out;
+    phosphor::Settings out;
     err.clear();
-    CHECK(capviewer::load_settings(path.string(), out, err));
+    CHECK(phosphor::load_settings(path.string(), out, err));
     CHECK(err.empty());
     CHECK(out.theme == 1);
     CHECK(!out.audio_enabled);
@@ -135,7 +136,7 @@ void test_save_load() {
     // Missing file is not an error.
     const std::string missing = (root / "nope.conf").string();
     err.clear();
-    CHECK(!capviewer::load_settings(missing, out, err));
+    CHECK(!phosphor::load_settings(missing, out, err));
     CHECK(err.empty());
 
     std::filesystem::remove_all(root, ec);
@@ -148,11 +149,11 @@ void test_config_path_rejects_relative_xdg() {
     const bool had = old != nullptr;
     const char* home = std::getenv("HOME");
     const std::string expected = (home != nullptr && *home != '\0')
-                                     ? std::string(home) + "/.config/capviewer/capviewer.conf"
+                                     ? std::string(home) + "/.config/phosphor/phosphor.conf"
                                      : std::string();
 
     CHECK(::setenv("XDG_CONFIG_HOME", "relative/config", 1) == 0);
-    CHECK(capviewer::config_path() == expected);
+    CHECK(phosphor::config_path() == expected);
 
     if (had) {
         ::setenv("XDG_CONFIG_HOME", saved.c_str(), 1);
@@ -167,11 +168,56 @@ void test_config_path() {
     const bool had = old != nullptr;
 
     CHECK(::setenv("XDG_CONFIG_HOME", "/tmp/xdg-test", 1) == 0);
-    CHECK(capviewer::config_path() == "/tmp/xdg-test/capviewer/capviewer.conf");
+    CHECK(phosphor::config_path() == "/tmp/xdg-test/phosphor/phosphor.conf");
 
     CHECK(::unsetenv("XDG_CONFIG_HOME") == 0);
-    const std::string home = capviewer::config_path();
-    CHECK(home.empty() || home.find("/capviewer/capviewer.conf") != std::string::npos);
+    const std::string home = phosphor::config_path();
+    CHECK(home.empty() || home.find("/phosphor/phosphor.conf") != std::string::npos);
+
+    if (had) {
+        ::setenv("XDG_CONFIG_HOME", saved.c_str(), 1);
+    } else {
+        ::unsetenv("XDG_CONFIG_HOME");
+    }
+}
+
+void test_config_path_for_load() {
+    // The pre-rename config is still read when the new location is absent,
+    // so saved settings survive the rename.
+    const char* old_xdg = std::getenv("XDG_CONFIG_HOME");
+    const std::string saved = old_xdg != nullptr ? old_xdg : "";
+    const bool had = old_xdg != nullptr;
+
+    std::error_code ec;
+    const std::filesystem::path root =
+        std::filesystem::temp_directory_path() /
+        ("phosphor-config-test-" + std::to_string(static_cast<long>(::getpid())));
+    std::filesystem::remove_all(root, ec);
+    CHECK(::setenv("XDG_CONFIG_HOME", root.c_str(), 1) == 0);
+
+    // Nothing on disk: load from the new location.
+    CHECK(phosphor::config_path_for_load() ==
+          (root / "phosphor" / "phosphor.conf").string());
+
+    // Only the legacy file exists: use it.
+    std::filesystem::create_directories(root / "capviewer", ec);
+    {
+        std::ofstream(root / "capviewer" / "capviewer.conf") << "hue = 1\n";
+    }
+    CHECK(phosphor::legacy_config_path() ==
+          (root / "capviewer" / "capviewer.conf").string());
+    CHECK(phosphor::config_path_for_load() ==
+          (root / "capviewer" / "capviewer.conf").string());
+
+    // Once the new file exists it wins.
+    std::filesystem::create_directories(root / "phosphor", ec);
+    {
+        std::ofstream(root / "phosphor" / "phosphor.conf") << "hue = 2\n";
+    }
+    CHECK(phosphor::config_path_for_load() ==
+          (root / "phosphor" / "phosphor.conf").string());
+
+    std::filesystem::remove_all(root, ec);
 
     if (had) {
         ::setenv("XDG_CONFIG_HOME", saved.c_str(), 1);
@@ -189,6 +235,7 @@ int main() {
     test_save_load();
     test_config_path_rejects_relative_xdg();
     test_config_path();
+    test_config_path_for_load();
 
     if (g_failures == 0) {
         std::puts("test_config: all checks passed");

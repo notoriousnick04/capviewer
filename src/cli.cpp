@@ -5,11 +5,11 @@
 #include <cstdlib>
 #include <utility>
 
-#ifndef CAPVIEWER_VERSION
-#define CAPVIEWER_VERSION "0.0.0"
+#ifndef PHOSPHOR_VERSION
+#define PHOSPHOR_VERSION "0.0.0"
 #endif
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 bool parse_size(const std::string& s, int& w, int& h) {
@@ -207,9 +207,9 @@ CliResult parse_cli(int argc, const char* const* argv) {
 }
 
 std::string usage() {
-    return "capviewer - low-latency capture card viewer\n"
+    return "phosphor - low-latency capture card viewer\n"
            "\n"
-           "Usage: capviewer [options]\n"
+           "Usage: phosphor [options]\n"
            "\n"
            "Options:\n"
            "  -h, --help        Show this help and exit\n"
@@ -232,6 +232,6 @@ std::string usage() {
            "      --audio-playback D ALSA playback device (default: default)\n";
 }
 
-std::string version_string() { return CAPVIEWER_VERSION; }
+std::string version_string() { return PHOSPHOR_VERSION; }
 
-}  // namespace capviewer
+}  // namespace phosphor

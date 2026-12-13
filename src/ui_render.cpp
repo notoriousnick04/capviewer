@@ -8,7 +8,7 @@
 #include "embedded_font.h"
 #include "imgui.h"
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 struct Palette {
@@ -287,7 +287,7 @@ void draw_settings(const UiState& state, const HudStats& stats, double now) {
 
     ImGui::PushFont(g_font_large, 24.0f);
     const std::string title =
-        state.dirty ? "CAPVIEWER // VIDEO *" : "CAPVIEWER // VIDEO";
+        state.dirty ? "PHOSPHOR // VIDEO *" : "PHOSPHOR // VIDEO";
     draw_text(draw, ImVec2(min.x + 20.0f, min.y + 18.0f), p.title, title);
     if (std::fmod(now, 1.0) < 0.5) {
         draw->AddRectFilled(ImVec2(min.x + 22.0f + ImGui::CalcTextSize(title.c_str()).x,
@@ -552,4 +552,4 @@ void ui_draw_device_picker(const UiState& state, double now,
     draw_device_picker(state, now, devices);
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

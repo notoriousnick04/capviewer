@@ -1,4 +1,4 @@
-# Spec: capviewer — Low-Latency Capture Card Viewer — V2
+# Spec: Phosphor — Low-Latency Capture Card Viewer — V2
 
 Status: approved (2026-12-01). V1 shipped; V2 (retro settings overlay, audio
 bridge, optional config) integrated.
@@ -75,14 +75,14 @@ presentable YUYV mode.
 Configure:  cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 Build:      cmake --build build -j
 Test:       ctest --test-dir build --output-on-failure
-Run:        ./build/capviewer
-List:       ./build/capviewer --list
-Version:    ./build/capviewer --version
-Run+stats:  ./build/capviewer --stats
-Windowed:   ./build/capviewer --windowed --seconds 5 --stats
-No audio:   ./build/capviewer --no-audio
-No config:  ./build/capviewer --no-config
-Audio tune: ./build/capviewer --audio-offset 80 --audio-capture hw:0,0 \
+Run:        ./build/phosphor
+List:       ./build/phosphor --list
+Version:    ./build/phosphor --version
+Run+stats:  ./build/phosphor --stats
+Windowed:   ./build/phosphor --windowed --seconds 5 --stats
+No audio:   ./build/phosphor --no-audio
+No config:  ./build/phosphor --no-config
+Audio tune: ./build/phosphor --audio-offset 80 --audio-capture hw:0,0 \
                             --audio-playback default
 ```
 
@@ -296,8 +296,8 @@ the valid list printed.
 
 ### 10. Settings persistence (V2)
 
-- Optional plain-text config at `$XDG_CONFIG_HOME/capviewer/capviewer.conf`
-  (fallback `~/.config/capviewer/capviewer.conf`), `key = value`, one per line.
+- Optional plain-text config at `$XDG_CONFIG_HOME/phosphor/phosphor.conf`
+  (fallback `~/.config/phosphor/phosphor.conf`), `key = value`, one per line.
 - Loaded on start; `--no-config` ignores it entirely. CLI audio flags override
   loaded values (and then the merged result is clamped).
 - Saved only on explicit `S` or `Enter` on `SAVE & CLOSE` — never implicitly on
@@ -333,7 +333,7 @@ the valid list printed.
 
 ## Success Criteria
 
-1. `capviewer` opens the best available device and format automatically,
+1. `phosphor` opens the best available device and format automatically,
    choosing uncompressed 60fps over MJPG/30fps whenever both exist.
 2. Fullscreen playback runs at the source framerate with no visible stutter on
    the target machine.

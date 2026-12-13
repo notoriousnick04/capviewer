@@ -5,7 +5,7 @@
 
 #include "settings.h"
 
-namespace capviewer {
+namespace phosphor {
 
 enum class UiKey {
     Escape,
@@ -103,4 +103,4 @@ void ui_reset_row(UiState& state);
 void ui_reset_all(UiState& state);
 void ui_reset_defaults(UiState& state);
 
-}  // namespace capviewer
+}  // namespace phosphor

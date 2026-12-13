@@ -20,7 +20,7 @@ int g_failures = 0;
     } while (0)
 
 void test_capacity_and_fifo() {
-    capviewer::SpscRing<int> ring;
+    phosphor::SpscRing<int> ring;
     ring.reset(10);
     CHECK(ring.capacity() == 16);
     CHECK(ring.available() == 0);
@@ -47,7 +47,7 @@ void test_capacity_and_fifo() {
 }
 
 void test_overflow_keeps_old_data() {
-    capviewer::SpscRing<int> ring;
+    phosphor::SpscRing<int> ring;
     ring.reset(4);  // capacity 4
     const int a[] = {1, 2, 3};
     CHECK(ring.push(a, 3) == 3);
@@ -62,7 +62,7 @@ void test_overflow_keeps_old_data() {
 }
 
 void test_discard() {
-    capviewer::SpscRing<int> ring;
+    phosphor::SpscRing<int> ring;
     ring.reset(8);
     const int a[] = {0, 1, 2, 3, 4, 5};
     CHECK(ring.push(a, 6) == 6);
@@ -78,7 +78,7 @@ void test_discard() {
 }
 
 void test_threaded_stream() {
-    capviewer::SpscRing<std::int32_t> ring;
+    phosphor::SpscRing<std::int32_t> ring;
     ring.reset(1024);
     constexpr std::int32_t kCount = 200000;
 

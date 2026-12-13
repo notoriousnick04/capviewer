@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(capviewer VERSION 0.1.0 LANGUAGES C CXX)
+project(phosphor VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,7 +10,7 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
 endif()
 
 # Core logic, unit-testable without a display or a capture device.
-add_library(capviewer_core
+add_library(phosphor_core
     src/cli.cpp
     src/scoring.cpp
     src/device.cpp
@@ -19,9 +19,9 @@ add_library(capviewer_core
     src/ui_state.cpp
     src/hotplug.cpp
 )
-target_include_directories(capviewer_core PUBLIC src)
-target_compile_definitions(capviewer_core PUBLIC CAPVIEWER_VERSION="${PROJECT_VERSION}")
-target_compile_options(capviewer_core PRIVATE -Wall -Wextra -Wpedantic)
+target_include_directories(phosphor_core PUBLIC src)
+target_compile_definitions(phosphor_core PUBLIC PHOSPHOR_VERSION="${PROJECT_VERSION}")
+target_compile_options(phosphor_core PRIVATE -Wall -Wextra -Wpedantic)
 
 # --- GUI dependencies (vendored; no root installs) -------------------------
 
@@ -89,22 +89,22 @@ add_custom_command(
     VERBATIM
 )
 
-add_library(capviewer_wayland "${TEARING_C}" "${TEARING_H}")
-target_include_directories(capviewer_wayland PUBLIC "${CMAKE_BINARY_DIR}/generated")
-target_include_directories(capviewer_wayland PUBLIC ${WAYLAND_CLIENT_INCLUDE_DIRS})
-target_link_libraries(capviewer_wayland PUBLIC ${WAYLAND_CLIENT_LIBRARIES})
-target_compile_options(capviewer_wayland PRIVATE -Wall -Wextra -Wpedantic)
+add_library(phosphor_wayland "${TEARING_C}" "${TEARING_H}")
+target_include_directories(phosphor_wayland PUBLIC "${CMAKE_BINARY_DIR}/generated")
+target_include_directories(phosphor_wayland PUBLIC ${WAYLAND_CLIENT_INCLUDE_DIRS})
+target_link_libraries(phosphor_wayland PUBLIC ${WAYLAND_CLIENT_LIBRARIES})
+target_compile_options(phosphor_wayland PRIVATE -Wall -Wextra -Wpedantic)
 
-add_executable(capviewer
+add_executable(phosphor
     src/main.cpp
     src/viewer.cpp
     src/audio.cpp
     src/ui_render.cpp
 )
-target_include_directories(capviewer PRIVATE ${ALSA_INCLUDE_DIRS})
-target_link_libraries(capviewer PRIVATE
-    capviewer_core
-    capviewer_wayland
+target_include_directories(phosphor PRIVATE ${ALSA_INCLUDE_DIRS})
+target_link_libraries(phosphor PRIVATE
+    phosphor_core
+    phosphor_wayland
     imgui
     glfw
     ${GLESV2_LIBRARY}
@@ -112,8 +112,8 @@ target_link_libraries(capviewer PRIVATE
     ${ALSA_LIBRARIES}
     Threads::Threads
 )
-target_compile_definitions(capviewer PRIVATE GLFW_EXPOSE_NATIVE_WAYLAND)
-target_compile_options(capviewer PRIVATE -Wall -Wextra -Wpedantic)
+target_compile_definitions(phosphor PRIVATE GLFW_EXPOSE_NATIVE_WAYLAND)
+target_compile_options(phosphor PRIVATE -Wall -Wextra -Wpedantic)
 
 include(CTest)
 if(BUILD_TESTING)

@@ -5,7 +5,7 @@
 #include <cstdint>
 #include <vector>
 
-namespace capviewer {
+namespace phosphor {
 
 // Single-producer/single-consumer ring of trivially copyable values. Capacity is
 // rounded up to a power of two by reset(). The producer never overwrites unread
@@ -82,4 +82,4 @@ private:
     alignas(64) std::atomic<std::uint64_t> tail_{0};  // consumer-owned
 };
 
-}  // namespace capviewer
+}  // namespace phosphor

@@ -3,7 +3,7 @@
 #include <cmath>
 #include <string>
 
-namespace capviewer {
+namespace phosphor {
 
 // Whole seconds left on a retry countdown, rounded up, never negative.
 inline int retry_seconds_left(double now, double retry_at) {
@@ -23,4 +23,4 @@ inline std::string retry_detail(bool card_without_format, int seconds_left) {
     return "RETRYING IN " + std::to_string(seconds_left) + "S";
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 constexpr int kRowCount = static_cast<int>(UiRow::Count);
@@ -263,4 +263,4 @@ UiCommand ui_handle_key(UiState& state, UiKey key, UiEvent event) {
     return UiCommand::None;
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <string>
 
-namespace capviewer {
+namespace phosphor {
 
 // User-tunable state. Persisted (optionally) by config.cpp and driven at runtime
 // by the retro settings overlay.
@@ -39,4 +39,4 @@ inline void clamp_settings(Settings& s) {
     }
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

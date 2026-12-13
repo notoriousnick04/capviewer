@@ -6,7 +6,7 @@
 
 #include "scoring.h"
 
-namespace capviewer {
+namespace phosphor {
 
 struct DeviceInfo {
     std::string path;       // /dev/videoN
@@ -67,4 +67,4 @@ void keep_presentable_formats(std::vector<DeviceInfo>& devices);
 Selection select_device(const std::vector<DeviceInfo>& devices,
                         const FormatFilter& filter, int display_width);
 
-}  // namespace capviewer
+}  // namespace phosphor

@@ -18,7 +18,7 @@ int g_failures = 0;
 // A long session must not grow the latency buffer without bound: only the
 // newest N samples are kept for the final stats.
 void test_window_keeps_newest_samples() {
-    capviewer::RollingStats<4> s;
+    phosphor::RollingStats<4> s;
     for (int i = 1; i <= 6; ++i) {
         s.add(static_cast<double>(i));
     }
@@ -29,7 +29,7 @@ void test_window_keeps_newest_samples() {
 }
 
 void test_percentiles_over_window() {
-    capviewer::RollingStats<8> s;
+    phosphor::RollingStats<8> s;
     for (int i = 1; i <= 8; ++i) {
         s.add(static_cast<double>(i));
     }
@@ -39,7 +39,7 @@ void test_percentiles_over_window() {
 }
 
 void test_empty_and_clear() {
-    capviewer::RollingStats<4> s;
+    phosphor::RollingStats<4> s;
     CHECK(s.count() == 0);
     CHECK(s.avg() == 0.0);
     CHECK(s.max() == 0.0);

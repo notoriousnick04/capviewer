@@ -19,16 +19,16 @@ int g_failures = 0;
 // faster (or unknown) link the mode fits, so the session itself is wedged and
 // must be reopened, like restarting the app.
 void test_recovery_action_by_link_speed() {
-    CHECK(capviewer::recovery_action(480) == capviewer::RecoveryAction::StepDown);
-    CHECK(capviewer::recovery_action(5000) == capviewer::RecoveryAction::Reopen);
-    CHECK(capviewer::recovery_action(10000) == capviewer::RecoveryAction::Reopen);
-    CHECK(capviewer::recovery_action(0) == capviewer::RecoveryAction::Reopen);
+    CHECK(phosphor::recovery_action(480) == phosphor::RecoveryAction::StepDown);
+    CHECK(phosphor::recovery_action(5000) == phosphor::RecoveryAction::Reopen);
+    CHECK(phosphor::recovery_action(10000) == phosphor::RecoveryAction::Reopen);
+    CHECK(phosphor::recovery_action(0) == phosphor::RecoveryAction::Reopen);
 }
 
 // Repeated reopens wait 3, 6, 12, 24, then stay at 30 seconds; a healthy
 // frame starts over at 3.
 void test_recovery_backoff_doubles_and_caps() {
-    capviewer::RecoveryBackoff b;
+    phosphor::RecoveryBackoff b;
     CHECK(b.delay() == 3.0);
     CHECK(b.fail() == 3.0);
     CHECK(b.delay() == 6.0);

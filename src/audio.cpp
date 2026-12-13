@@ -12,7 +12,7 @@
 #include <thread>
 #include <vector>
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 std::string alsa_error(const char* what, int rc) {
@@ -343,4 +343,4 @@ void Audio::playback_loop() {
     }
 }
 
-}  // namespace capviewer
+}  // namespace phosphor

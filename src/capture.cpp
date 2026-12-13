@@ -14,7 +14,7 @@
 
 #include "v4l_util.h"
 
-namespace capviewer {
+namespace phosphor {
 namespace {
 
 std::string errno_string(const char* what) {
@@ -254,4 +254,4 @@ void Capture::stop() {
     last_sequence_ = 0;
 }
 
-}  // namespace capviewer
+}  // namespace phosphor
